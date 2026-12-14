@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/ArchitectingSoftware/my-gh-classroom/internal/gh"
 )
@@ -18,6 +19,9 @@ type Archiver struct {
 	Org   string
 	Apply bool
 	Out   io.Writer
+	// Sleep and Now default to time.Sleep and time.Now; tests replace them.
+	Sleep func(time.Duration)
+	Now   func() time.Time
 }
 
 func NewArchiver(org string, apply bool) *Archiver {

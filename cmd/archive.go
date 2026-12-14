@@ -2,23 +2,24 @@ package cmd
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/ArchitectingSoftware/my-gh-classroom/internal/config"
 	"github.com/ArchitectingSoftware/my-gh-classroom/internal/course"
 	"github.com/spf13/cobra"
 )
 
-// Student access choices for archive migrate. "read" maps to GitHub's
-// "pull" permission.
-const (
-	studentAccessRead = "read"
-	studentAccessNone = "none"
-)
+// migrateResultsFile receives a copy of every applied migrate run's
+// output, appended, as a record of what moved where (custom property
+// values do not survive a transfer).
+var migrateResultsFile = "migrate-results.txt"
 
 var (
-	archiveStudentAccess  string
-	archiveSkipCourseInfo bool
+	archiveMigrateRepo    string
+	archiveMigrateConfirm string
 	archiveListCourse     string
 	archiveListOffering   string
 	archivePurgeYears     int
@@ -39,9 +40,9 @@ func archiveCmd() *cobra.Command {
 		Long: `Archive finished course offerings into one shared archive organization.
 
 At the end of an offering, 'archive migrate' moves the active classroom's
-student repositories (and a snapshot of its course-info repo) to the
-archive organization, renamed <repo>-<offering> and archived read-only, so
-the course organization is empty and ready for the next offering.
+student repositories to the archive organization, renamed
+<repo>-<offering> and archived read-only, so the course organization is
+empty and ready for the next offering. Students lose access.
 
 'archive purge' deletes archived repositories once they are older than
 the configured retention period.
@@ -95,25 +96,25 @@ repositories. Read-only.`,
 		Long: `Move the active classroom's student repositories to the archive
 organization and leave the course organization ready for a new offering.
 
-For each student repository (custom property repo_type=student) it will:
-  1. cancel pending invitations
-  2. set the student's access to --student-access (read or none)
-  3. transfer the repository to the archive organization as <repo>-<offering>
-  4. record course, offering, and archive date as custom properties
-  5. archive it (read-only)
+For each student repository (custom property repo_type=student) it:
+  1. removes every collaborator, pending invitation, and team
+     (students lose access; GitHub refuses the transfer otherwise)
+  2. transfers it to the archive organization as <repo>-<offering>
+  3. writes its custom properties plus course, offering, archived_on,
+     and source_org (property values do not survive a transfer)
+  4. archives it (read-only)
 
-A copy of the course-info repository is archived as
-<course-info>-<offering> unless --skip-course-info is given; the live
-course-info repository stays in the course organization.
+Repositories are handled one at a time; a failure is reported and the
+run continues. The course-info repository and untagged repositories are
+left alone.
 
-Dry run unless --apply.`,
+Dry run unless --apply. --apply also requires --confirm with the course
+organization's name, and appends the run's output to ` + migrateResultsFile + `.
+Try one repository first with --repo NAME.`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			org, err := cfg.ArchiveOrganization()
 			if err != nil {
-				return err
-			}
-			if err := validateStudentAccess(archiveStudentAccess); err != nil {
 				return err
 			}
 			if activeConfig.Offering == "" {
@@ -123,22 +124,47 @@ Dry run unless --apply.`,
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Archive organization: %s\nOffering:             %s\nArchived names:       %s\nStudent access:       %s\n\n", org, activeConfig.Offering, example, archiveStudentAccess)
-			return notImplemented("archive migrate")
+			if apply && !strings.EqualFold(archiveMigrateConfirm, activeConfig.Organization) {
+				return fmt.Errorf("migrate removes students and moves repositories out of %s; add --confirm %s to proceed", activeConfig.Organization, activeConfig.Organization)
+			}
+			fmt.Printf("Archive organization: %s\nOffering:             %s\nArchived names:       %s\n\n", org, activeConfig.Offering, example)
+
+			a := course.NewArchiver(org, apply)
+			if apply {
+				f, err := os.OpenFile(migrateResultsFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+				if err != nil {
+					return fmt.Errorf("could not open %s: %w", migrateResultsFile, err)
+				}
+				defer f.Close()
+				fmt.Fprintf(f, "\n=== %s  mgc archive migrate  classroom=%s  %s -> %s  offering=%s\n", time.Now().Format(time.RFC3339), activeClassroom, activeConfig.Organization, org, activeConfig.Offering)
+				a.Out = io.MultiWriter(os.Stdout, f)
+			}
+			sum, err := a.Migrate(svc, course.MigrateOptions{Offering: activeConfig.Offering, Repo: archiveMigrateRepo})
+			if apply {
+				fmt.Printf("Results appended to %s\n", migrateResultsFile)
+			}
+			if err != nil {
+				return err
+			}
+			if sum.Errors > 0 {
+				return fmt.Errorf("%d of %d repositories had errors", sum.Errors, sum.Processed)
+			}
+			return nil
 		},
 	}
-	migrate.Flags().StringVar(&archiveStudentAccess, "student-access", studentAccessRead, "Student access after archiving: read or none")
-	migrate.Flags().BoolVar(&archiveSkipCourseInfo, "skip-course-info", false, "Do not archive a snapshot of the course-info repository")
+	migrate.Flags().StringVar(&archiveMigrateRepo, "repo", "", "Only migrate this student repository (e.g. cs472-jsmith42)")
+	migrate.Flags().StringVar(&archiveMigrateConfirm, "confirm", "", "Course organization name, required with --apply")
 
 	list := &cobra.Command{
 		Use:   "list",
 		Short: "List repositories in the archive organization",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			if _, err := cfg.ArchiveOrganization(); err != nil {
+			org, err := cfg.ArchiveOrganization()
+			if err != nil {
 				return err
 			}
-			return notImplemented("archive list")
+			return course.NewArchiver(org, false).List(archiveListCourse, archiveListOffering)
 		},
 	}
 	list.Flags().StringVar(&archiveListCourse, "course", "", "Only repositories from this course (e.g. CS472)")
@@ -179,12 +205,4 @@ delete_repo scope: gh auth refresh -s delete_repo`,
 
 	cmd.AddCommand(setup, verify, migrate, list, purge)
 	return cmd
-}
-
-func validateStudentAccess(v string) error {
-	switch v {
-	case studentAccessRead, studentAccessNone:
-		return nil
-	}
-	return fmt.Errorf("invalid --student-access '%s'; use read or none", v)
 }

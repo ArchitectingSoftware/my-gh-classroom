@@ -41,7 +41,8 @@ func run(t *testing.T, cfgFile string, args ...string) error {
 		_ = c.Flags().Set("repair", "false")
 		_ = c.Flags().Set("message", "false")
 	}
-	archiveStudentAccess, archiveSkipCourseInfo = studentAccessRead, false
+	archiveMigrateRepo, archiveMigrateConfirm = "", ""
+	migrateResultsFile = filepath.Join(t.TempDir(), "migrate-results.txt")
 	archiveListCourse, archiveListOffering = "", ""
 	archivePurgeYears, archivePurgeConfirm = 0, ""
 	rootCmd.SetArgs(append([]string{"--config", cfgFile}, args...))

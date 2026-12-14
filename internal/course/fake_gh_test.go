@@ -28,12 +28,13 @@ type reply struct {
 type fakeGH struct {
 	t      *testing.T
 	routes map[string]reply
+	seqs   map[string][]reply
 	calls  []call
 }
 
 func newFake(t *testing.T) *fakeGH {
 	t.Helper()
-	return &fakeGH{t: t, routes: map[string]reply{}}
+	return &fakeGH{t: t, routes: map[string]reply{}, seqs: map[string][]reply{}}
 }
 
 var errNotFound = &gh.Error{Detail: "gh: Not Found (HTTP 404)"}
@@ -45,6 +46,14 @@ func (f *fakeGH) on(method, path, body string) *fakeGH {
 
 func (f *fakeGH) fail(method, path string, err error) *fakeGH {
 	f.routes[method+" "+path] = reply{err: err}
+	return f
+}
+
+// seq makes a route answer with successive replies, repeating the last
+// one; for state that changes during a run (e.g. a repository appearing
+// after a transfer).
+func (f *fakeGH) seq(method, path string, replies ...reply) *fakeGH {
+	f.seqs[method+" "+path] = replies
 	return f
 }
 
@@ -77,6 +86,13 @@ func (f *fakeGH) handle(args []string, input []byte) ([]byte, error) {
 	c := parse(args, input)
 	f.calls = append(f.calls, c)
 	key := c.Method + " " + c.Path
+	if rs, ok := f.seqs[key]; ok && len(rs) > 0 {
+		r := rs[0]
+		if len(rs) > 1 {
+			f.seqs[key] = rs[1:]
+		}
+		return []byte(r.body), r.err
+	}
 	r, ok := f.routes[key]
 	if !ok {
 		f.t.Errorf("unexpected gh call: %s", key)

@@ -444,7 +444,33 @@ Prepare a new archive organization once:
 permission is anything other than "No permission", since every member
 of the organization could then see all archived repositories.
 
-`mgc archive migrate`, `list`, and `purge` are under development.
+At the end of an offering, move the student repositories out of the
+course organization (set the classroom's `offering` first):
+
+``` bash
+./mgc archive migrate                                    # dry run: every student repo, what will be removed
+./mgc --apply archive migrate --repo cs472-jsmith42 --confirm CS472-Net-WI26   # try one first
+./mgc archive list --offering wi26                       # check it landed
+./mgc --apply archive migrate --confirm CS472-Net-WI26   # the rest
+```
+
+For each repository with `repo_type=student`, migrate removes every
+collaborator, pending invitation, and team (students lose access, and
+GitHub refuses the transfer otherwise), transfers it to the archive
+organization as `<repo>-<offering>`, writes its custom properties plus
+`course`, `offering`, `archived_on`, and `source_org` (property values
+do not survive a transfer), and archives it. The course-info repository
+and untagged repositories are left alone. Each applied run is appended
+to `migrate-results.txt`. Repositories already moved are skipped by a
+re-run because they are no longer in the course organization.
+
+Tell students before you migrate: they should keep their own copy of
+their work, since they lose access when the course ends.
+
+`mgc archive list [--course CS472] [--offering wi26]` lists the archive
+organization's repositories; any marked `*` are not archived.
+
+`mgc archive grant`, `revoke`, and `purge` are under development.
 
 ## Classroom Management
 

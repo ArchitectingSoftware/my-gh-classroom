@@ -43,7 +43,7 @@ func TestArchiveCommandsRequireArchiveOrganization(t *testing.T) {
 
 func TestArchiveStubsReportNotImplemented(t *testing.T) {
 	p := archiveConfig(t, "wi26")
-	for _, sub := range []string{"migrate", "list", "purge"} {
+	for _, sub := range []string{"purge"} {
 		t.Run(sub, func(t *testing.T) {
 			wantErr(t, run(t, p, "archive", sub), "is not implemented yet")
 		})
@@ -54,8 +54,10 @@ func TestArchiveMigrateRequiresOffering(t *testing.T) {
 	wantErr(t, run(t, archiveConfig(t, ""), "archive", "migrate"), `has no "offering"`)
 }
 
-func TestArchiveMigrateRejectsBadStudentAccess(t *testing.T) {
-	wantErr(t, run(t, archiveConfig(t, "wi26"), "archive", "migrate", "--student-access", "write"), "invalid --student-access")
+func TestArchiveMigrateApplyRequiresConfirm(t *testing.T) {
+	p := archiveConfig(t, "wi26")
+	wantErr(t, run(t, p, "--apply", "archive", "migrate"), "--confirm CS472-Net-WI26")
+	wantErr(t, run(t, p, "--apply", "archive", "migrate", "--confirm", "drexel-systems-archive"), "--confirm CS472-Net-WI26")
 }
 
 func TestArchivePurgeApplyRequiresConfirm(t *testing.T) {
