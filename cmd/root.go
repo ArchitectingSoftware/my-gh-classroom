@@ -49,9 +49,16 @@ var rootCmd = &cobra.Command{
 
 		// Classroom management commands load the configuration but do not require
 		// a selected classroom (verify takes an optional alias). The exception is
-		// import, which provisions students into the active classroom.
-		if cmd.Parent() != nil && cmd.Parent().Name() == "classroom" && cmd.Name() != "import" {
-			return nil
+		// import, which provisions students into the active classroom. Archive
+		// commands work on the shared archive organization, except migrate,
+		// which archives the active classroom's offering.
+		if p := cmd.Parent(); p != nil {
+			if p.Name() == "classroom" && cmd.Name() != "import" {
+				return nil
+			}
+			if p.Name() == "archive" && cmd.Name() != "migrate" {
+				return nil
+			}
 		}
 
 		alias := classroomAlias
@@ -119,7 +126,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&configPath, "config", "", "Path to config.json (default: $MGC_CONFIG, ./config.json, ~/.mgc/config.json, or the OS config dir)")
 	rootCmd.PersistentFlags().BoolVarP(&apply, "apply", "a", false, "Actually perform a mutating operation; otherwise mutating commands are dry-run")
 	rootCmd.PersistentFlags().StringVarP(&classroomAlias, "classroom", "c", "", "Classroom alias to use; defaults to configured default classroom")
-	rootCmd.AddCommand(initCmd(), doctorCmd(), teamCmd(), studentCmd(), propertiesCmd(), classroomCmd(), versionCmd())
+	rootCmd.AddCommand(initCmd(), doctorCmd(), teamCmd(), studentCmd(), propertiesCmd(), classroomCmd(), archiveCmd(), versionCmd())
 	v, _, _, _ := buildVersion()
 	rootCmd.Version = v
 	rootCmd.SetVersionTemplate("mgc {{.Version}}\n")

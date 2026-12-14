@@ -367,6 +367,10 @@ A configuration can therefore look like:
 ``` json
 {
   "default_classroom": "cs472",
+  "archive": {
+    "organization": "drexel-systems-archive",
+    "retention_years": 3
+  },
   "classrooms": {
     "cs472": {
       "organization": "CS472-Net-WI26",
@@ -376,6 +380,7 @@ A configuration can therefore look like:
       "course_info_repo": "course-info",
       "course_info_url": "https://github.com/CS472-Net-WI26/course-info",
       "course_name": "CS472",
+      "offering": "wi26",
       "repo_prefix": "",
       "repo_name_case": "lower",
       "instructors": ["Dr. Brian Mitchell"]
@@ -388,6 +393,7 @@ A configuration can therefore look like:
       "course_info_repo": "course-info",
       "course_info_url": "https://github.com/CS281-Arch-FA26/course-info",
       "course_name": "CS281",
+      "offering": "fa26",
       "repo_prefix": "cs281",
       "repo_name_case": "lower",
       "instructors": ["Prof. Mitchell", "Prof. Jones"]
@@ -407,12 +413,27 @@ A configuration can therefore look like:
 | `course_info_repo`   | Shared course-information repository.                          |
 | `course_info_url`    | URL inserted into each student’s initial README.               |
 | `course_name`        | Optional course label for repo descriptions and READMEs. Defaults to the upper-cased alias. |
+| `offering`           | Label for the current run of the course, e.g. `wi26`, `fa27` or `2027-spring` (lowercase letters, digits and `-`, up to 16 characters). Appended to repository names when `mgc archive migrate` moves them to the archive organization. Optional until you archive. |
 | `repo_prefix`        | Optional prefix for student repository names: `cs281` gives `cs281-jsmith42` (a `-` is added unless the prefix already ends in `-`, `_`, or `.`). Defaults to none. |
 | `repo_name_case`     | `lower` (default) or `preserve`. Controls the case of generated student repository names; see [Repository name case](#repository-name-case). |
 | `instructors`        | Optional list of names that sign `--message` notes, e.g. `["Dr. Brian Mitchell"]`. Defaults to “The <course_name> teaching team”. |
 
 `default_classroom` contains the classroom alias used when
 `--classroom`/`-c` is not supplied.
+
+### Archive Settings
+
+The `archive` section is shared by all classrooms. It names one GitHub
+organization that receives finished offerings, so each course
+organization can be reused from one offering to the next.
+
+| Setting           | Purpose                                                        |
+|-------------------|----------------------------------------------------------------|
+| `organization`    | Archive organization, e.g. `drexel-systems-archive`. Must differ from every classroom's organization. Leave empty if you do not archive. |
+| `retention_years` | How long archived repositories are kept before `mgc archive purge` will delete them. Defaults to 3. |
+
+The `mgc archive` commands (`setup`, `verify`, `migrate`, `list`,
+`purge`) are under development.
 
 ## Classroom Management
 
@@ -452,6 +473,7 @@ A new classroom is created with obvious placeholder values:
   "course_info_repo": "YOUR_COURSE_INFO_REPO",
   "course_info_url": "https://github.com/YOUR_GITHUB_ORGANIZATION/YOUR_COURSE_INFO_REPO",
   "course_name": "CS281",
+  "offering": "",
   "repo_prefix": "",
   "repo_name_case": "lower",
   "instructors": []

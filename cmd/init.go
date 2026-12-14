@@ -77,6 +77,7 @@ mgc looks for its config in this order: --config, $MGC_CONFIG,
 			fmt.Println("  1. edit the YOUR_* placeholders (organization, course_info_repo, course_info_url)")
 			fmt.Println("  2. mgc classroom verify     # checks the org, team, and course-info repo on GitHub")
 			fmt.Println("  3. mgc doctor")
+			fmt.Println("  4. before using mgc archive: set \"offering\" (e.g. \"wi26\") and archive.organization")
 			return nil
 		},
 	}

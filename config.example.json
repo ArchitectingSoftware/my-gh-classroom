@@ -1,5 +1,9 @@
 {
   "default_classroom": "cs101",
+  "archive": {
+    "organization": "",
+    "retention_years": 3
+  },
   "classrooms": {
     "cs101": {
       "organization": "YOUR_GITHUB_ORGANIZATION",
@@ -9,6 +13,7 @@
       "course_info_repo": "YOUR_COURSE_INFO_REPO",
       "course_info_url": "https://github.com/YOUR_GITHUB_ORGANIZATION/YOUR_COURSE_INFO_REPO",
       "course_name": "CS101",
+      "offering": "",
       "repo_prefix": "",
       "repo_name_case": "lower",
       "instructors": []

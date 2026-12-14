@@ -43,6 +43,11 @@ func TestValidateClassroom(t *testing.T) {
 		{"repo name case lower", "cs281", func(c *Classroom) { c.RepoNameCase = "lower" }, ""},
 		{"repo name case preserve", "cs281", func(c *Classroom) { c.RepoNameCase = "preserve" }, ""},
 		{"repo name case invalid", "cs281", func(c *Classroom) { c.RepoNameCase = "upper" }, "invalid repo_name_case"},
+		{"offering", "cs281", func(c *Classroom) { c.Offering = "wi26" }, ""},
+		{"offering with dash", "cs281", func(c *Classroom) { c.Offering = "2027-spring" }, ""},
+		{"offering uppercase", "cs281", func(c *Classroom) { c.Offering = "WI26" }, "invalid offering"},
+		{"offering with space", "cs281", func(c *Classroom) { c.Offering = "wi 26" }, "invalid offering"},
+		{"offering too long", "cs281", func(c *Classroom) { c.Offering = "winter-2026-quarter" }, "invalid offering"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -274,5 +279,94 @@ func TestSaveDoesNotModifyCaller(t *testing.T) {
 	}
 	if got := in.Classrooms["cs281"]; got.RepoNameCase != "" || got.Instructors != nil {
 		t.Errorf("Save modified the caller's classroom: %+v", got)
+	}
+}
+
+func TestValidateArchive(t *testing.T) {
+	base := func() Config {
+		return Config{Classrooms: map[string]Classroom{"cs281": validClassroom()}}
+	}
+	cases := []struct {
+		name    string
+		archive Archive
+		wantErr string
+	}{
+		{"unset", Archive{}, ""},
+		{"valid", Archive{Organization: "drexel-systems-archive", RetentionYears: 3}, ""},
+		{"default retention", Archive{Organization: "drexel-systems-archive"}, ""},
+		{"negative retention", Archive{Organization: "drexel-systems-archive", RetentionYears: -1}, "retention_years"},
+		{"bad org", Archive{Organization: "drexel systems"}, "invalid archive organization"},
+		{"same as classroom org", Archive{Organization: "cs281-arch-fa26"}, "also the organization of classroom 'cs281'"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := base()
+			c.Archive = tc.archive
+			err := ValidateConfig(c)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestArchiveOrganization(t *testing.T) {
+	if _, err := (Config{}).ArchiveOrganization(); err == nil || !strings.Contains(err.Error(), "no archive organization") {
+		t.Errorf("unset: err = %v", err)
+	}
+	org, err := Config{Archive: Archive{Organization: " drexel-systems-archive "}}.ArchiveOrganization()
+	if err != nil || org != "drexel-systems-archive" {
+		t.Errorf("set: org = %q, err = %v", org, err)
+	}
+}
+
+func TestArchiveRetentionDefault(t *testing.T) {
+	if got := (Archive{}).Retention(); got != DefaultRetentionYears {
+		t.Errorf("Retention() = %d, want %d", got, DefaultRetentionYears)
+	}
+	if got := (Archive{RetentionYears: 5}).Retention(); got != 5 {
+		t.Errorf("Retention() = %d, want 5", got)
+	}
+}
+
+func TestArchiveRepoName(t *testing.T) {
+	got, err := ArchiveRepoName("cs472-jsmith42", "wi26")
+	if err != nil || got != "cs472-jsmith42-wi26" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	if _, err := ArchiveRepoName("cs472-jsmith42", "WI26"); err == nil {
+		t.Error("uppercase offering accepted")
+	}
+	if _, err := ArchiveRepoName(strings.Repeat("a", 96), "wi26"); err == nil || !strings.Contains(err.Error(), "100-character") {
+		t.Errorf("long name: err = %v", err)
+	}
+}
+
+// Configs written before the archive section existed still load, and
+// saving one adds the section with its defaults so it becomes visible.
+func TestOldConfigGainsArchiveSectionOnSave(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	old := `{"default_classroom": "cs281", "classrooms": {"cs281": {"organization": "CS281-Arch-FA26", "grader_team": "graders", "course_info_repo": "course-info", "course_info_url": "https://github.com/CS281-Arch-FA26/course-info"}}}`
+	if err := os.WriteFile(p, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(p, c); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(p)
+	for _, want := range []string{`"archive": {`, `"organization": ""`, `"retention_years": 3`, `"offering": ""`} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("saved config missing %s:\n%s", want, data)
+		}
 	}
 }

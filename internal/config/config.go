@@ -22,6 +22,10 @@ const (
 	// RepoNameCasePreserve keeps the case of repo_prefix and the student's
 	// GitHub login as GitHub reports it.
 	RepoNameCasePreserve = "preserve"
+
+	// DefaultRetentionYears is how long archived repositories are kept
+	// before mgc archive purge will delete them.
+	DefaultRetentionYears = 3
 )
 
 type Classroom struct {
@@ -36,6 +40,13 @@ type Classroom struct {
 	// upper-cased alias. Always written (even when empty) so the setting
 	// is visible in config.json.
 	CourseName string `json:"course_name"`
+	// Offering labels the current run of the course, e.g. "wi26",
+	// "fa27" or "2027-spring", independent of quarters or semesters.
+	// mgc archive migrate appends it to repository names when it moves
+	// them to the archive organization ("cs472-jsmith42" becomes
+	// "cs472-jsmith42-wi26"). Change it each time the course is offered.
+	// Optional until you migrate. Always written (even when empty).
+	Offering string `json:"offering"`
 	// RepoPrefix is prepended to the student's GitHub ID to form their
 	// repository name, e.g. "cs472" gives "cs472-jsmith42" (a dash is added
 	// unless the prefix already ends in '-', '_' or '.'). Optional;
@@ -54,14 +65,48 @@ type Classroom struct {
 	Instructors []string `json:"instructors"`
 }
 
+// Archive is the shared destination for finished course offerings. One archive
+// organization serves every classroom: mgc archive migrate moves an
+// offering's student repositories there, renamed with the offering suffix and
+// archived (read-only), and mgc archive purge deletes them once they are
+// older than the retention period.
+type Archive struct {
+	// Organization is the GitHub organization that receives archived
+	// repositories, e.g. "drexel-systems-archive". Optional; archive
+	// commands refuse to run until it is set. Always written.
+	Organization string `json:"organization"`
+	// RetentionYears is how long archived repositories are kept before
+	// mgc archive purge will delete them. 0 means the default (3).
+	RetentionYears int `json:"retention_years"`
+}
+
+// Retention returns RetentionYears, or the default when it is unset.
+func (a Archive) Retention() int {
+	if a.RetentionYears == 0 {
+		return DefaultRetentionYears
+	}
+	return a.RetentionYears
+}
+
 type Config struct {
 	DefaultClassroom string               `json:"default_classroom"`
+	Archive          Archive              `json:"archive"`
 	Classrooms       map[string]Classroom `json:"classrooms"`
 }
 
 var repoNameRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 var classroomAliasRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 var repoPrefixRE = regexp.MustCompile(`^[A-Za-z0-9._-]{0,60}$`)
+
+// offeringRE allows short lowercase labels such as "wi26", "fa27" or
+// "2027-spring": they become part of repository names.
+var offeringRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,15}$`)
+
+// orgRE matches GitHub organization logins.
+var orgRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
+
+// MaxRepoNameLength is GitHub's limit on repository names.
+const MaxRepoNameLength = 100
 
 // ResolvePath determines which config file to use. Precedence:
 //  1. explicit path (the --config flag)
@@ -159,6 +204,9 @@ func Encode(c Config) ([]byte, error) {
 		classrooms[alias] = cl
 	}
 	c.Classrooms = classrooms
+	if c.Archive.RetentionYears == 0 {
+		c.Archive.RetentionYears = DefaultRetentionYears
+	}
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("could not encode config: %w", err)
@@ -219,6 +267,7 @@ func NewClassroom(alias string) Classroom {
 		CourseInfoRepo:    "YOUR_COURSE_INFO_REPO",
 		CourseInfoURL:     "https://github.com/YOUR_GITHUB_ORGANIZATION/YOUR_COURSE_INFO_REPO",
 		CourseName:        strings.ToUpper(alias),
+		Offering:          "",
 		RepoPrefix:        "",
 		RepoNameCase:      RepoNameCaseLower,
 		Instructors:       []string{},
@@ -234,8 +283,33 @@ const ExampleAlias = "cs101"
 func Scaffold(alias string) Config {
 	return Config{
 		DefaultClassroom: alias,
+		Archive:          Archive{Organization: "", RetentionYears: DefaultRetentionYears},
 		Classrooms:       map[string]Classroom{alias: NewClassroom(alias)},
 	}
+}
+
+// ArchiveOrganization returns the configured archive organization, or an
+// error explaining how to set one.
+func (c Config) ArchiveOrganization() (string, error) {
+	org := strings.TrimSpace(c.Archive.Organization)
+	if org == "" {
+		return "", fmt.Errorf(`no archive organization is configured; add "archive": {"organization": "YOUR_ARCHIVE_ORG", "retention_years": %d} to your config`, DefaultRetentionYears)
+	}
+	return org, nil
+}
+
+// ArchiveRepoName is the name a repository gets in the archive
+// organization: the original name with the offering appended, e.g.
+// "cs472-jsmith42" in offering "wi26" becomes "cs472-jsmith42-wi26".
+func ArchiveRepoName(repo, offering string) (string, error) {
+	if !offeringRE.MatchString(offering) {
+		return "", fmt.Errorf("invalid offering '%s'", offering)
+	}
+	name := repo + "-" + offering
+	if len(name) > MaxRepoNameLength {
+		return "", fmt.Errorf("archived name '%s' is longer than GitHub's %d-character limit", name, MaxRepoNameLength)
+	}
+	return name, nil
 }
 
 func (c Config) Classroom(alias string) (Classroom, error) {
@@ -328,6 +402,9 @@ func ValidateClassroom(alias string, c Classroom) error {
 	if !repoPrefixRE.MatchString(c.RepoPrefix) {
 		return fmt.Errorf("classroom '%s' has invalid repo_prefix '%s'; use up to 60 letters, digits, '.', '_', or '-'", alias, c.RepoPrefix)
 	}
+	if c.Offering != "" && !offeringRE.MatchString(c.Offering) {
+		return fmt.Errorf("classroom '%s' has invalid offering '%s'; use up to 16 lowercase letters, digits, or '-', e.g. \"wi26\" or \"fa27\"", alias, c.Offering)
+	}
 	if c.RepoNameCase != RepoNameCaseLower && c.RepoNameCase != RepoNameCasePreserve {
 		return fmt.Errorf("classroom '%s' has invalid repo_name_case '%s'; use \"lower\" or \"preserve\"", alias, c.RepoNameCase)
 	}
@@ -348,9 +425,36 @@ func ValidateConfig(c Config) error {
 			return err
 		}
 	}
+	if err := ValidateArchive(c); err != nil {
+		return err
+	}
 	if c.DefaultClassroom != "" {
 		if _, ok := c.Classrooms[c.DefaultClassroom]; !ok {
 			return fmt.Errorf("default classroom '%s' does not exist", c.DefaultClassroom)
+		}
+	}
+	return nil
+}
+
+// ValidateArchive checks the archive section. An empty organization is
+// allowed (archiving is optional); one that is set must be a valid
+// GitHub login and must not be any classroom's own organization, since
+// migrate would then move repositories onto themselves.
+func ValidateArchive(c Config) error {
+	a := c.Archive
+	if a.RetentionYears < 0 || a.RetentionYears > 100 {
+		return fmt.Errorf("archive retention_years must be between 1 and 100 (0 means the default, %d)", DefaultRetentionYears)
+	}
+	org := strings.TrimSpace(a.Organization)
+	if org == "" {
+		return nil
+	}
+	if !orgRE.MatchString(org) {
+		return fmt.Errorf("invalid archive organization '%s'", org)
+	}
+	for _, alias := range c.ClassroomAliases() {
+		if strings.EqualFold(c.Classrooms[alias].Organization, org) {
+			return fmt.Errorf("archive organization '%s' is also the organization of classroom '%s'; use a separate organization for archives", org, alias)
 		}
 	}
 	return nil
