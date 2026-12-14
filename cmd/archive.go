@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/ArchitectingSoftware/my-gh-classroom/internal/config"
+	"github.com/ArchitectingSoftware/my-gh-classroom/internal/course"
 	"github.com/spf13/cobra"
 )
 
@@ -55,28 +56,36 @@ and set "offering" (e.g. "wi26") on each classroom.`,
 	setup := &cobra.Command{
 		Use:   "setup",
 		Short: "Create mgc's custom repository properties in the archive organization",
-		Args:  cobra.NoArgs,
+		Long: `Create the custom repository properties mgc records on archived
+repositories (repo_type, student_name, github_id, course, offering,
+archived_on, source_org) in the archive organization. Existing
+properties are left alone, so it is safe to re-run. Dry run unless
+--apply.`,
+		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			org, err := cfg.ArchiveOrganization()
 			if err != nil {
 				return err
 			}
 			fmt.Printf("Archive organization: %s\n\n", org)
-			return notImplemented("archive setup")
+			return course.NewArchiver(org, apply).Setup()
 		},
 	}
 
 	verify := &cobra.Command{
 		Use:   "verify",
 		Short: "Check that the archive organization is reachable and set up",
-		Args:  cobra.NoArgs,
+		Long: `Check that the archive organization exists, that you own it, and
+that mgc's custom properties are defined. Also warns if the
+organization's base permission lets every member see archived
+repositories. Read-only.`,
+		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			org, err := cfg.ArchiveOrganization()
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Archive organization: %s\nRetention:            %d years\n\n", org, cfg.Archive.Retention())
-			return notImplemented("archive verify")
+			return course.NewArchiver(org, apply).Verify(cfg.Archive.Retention())
 		},
 	}
 

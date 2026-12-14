@@ -432,8 +432,19 @@ organization can be reused from one offering to the next.
 | `organization`    | Archive organization, e.g. `drexel-systems-archive`. Must differ from every classroom's organization. Leave empty if you do not archive. |
 | `retention_years` | How long archived repositories are kept before `mgc archive purge` will delete them. Defaults to 3. |
 
-The `mgc archive` commands (`setup`, `verify`, `migrate`, `list`,
-`purge`) are under development.
+Prepare a new archive organization once:
+
+``` bash
+./mgc archive setup              # preview the custom properties it will create
+./mgc --apply archive setup      # create them
+./mgc archive verify             # checks the org, your owner role, and properties
+```
+
+`archive verify` also warns if the archive organization's base
+permission is anything other than "No permission", since every member
+of the organization could then see all archived repositories.
+
+`mgc archive migrate`, `list`, and `purge` are under development.
 
 ## Classroom Management
 

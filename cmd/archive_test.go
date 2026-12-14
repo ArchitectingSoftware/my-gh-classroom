@@ -43,7 +43,7 @@ func TestArchiveCommandsRequireArchiveOrganization(t *testing.T) {
 
 func TestArchiveStubsReportNotImplemented(t *testing.T) {
 	p := archiveConfig(t, "wi26")
-	for _, sub := range []string{"setup", "verify", "migrate", "list", "purge"} {
+	for _, sub := range []string{"migrate", "list", "purge"} {
 		t.Run(sub, func(t *testing.T) {
 			wantErr(t, run(t, p, "archive", sub), "is not implemented yet")
 		})
