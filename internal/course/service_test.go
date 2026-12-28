@@ -24,7 +24,7 @@ func TestStr(t *testing.T) {
 }
 
 func TestStudentReadmeUsesCourseName(t *testing.T) {
-	got := studentReadme("CS281", "Jane Smith", "jsmith42", "https://example.com/info")
+	got := studentReadme("CS281", "CS281", "Jane Smith", "jsmith42", "https://example.com/info")
 	if strings.Contains(got, "CS472") {
 		t.Fatalf("README still hardcodes CS472:\n%s", got)
 	}
@@ -597,5 +597,32 @@ func TestCreateStudentRepoKeepCaseDryRun(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "would create private repo "+org+"/JSmith42") {
 		t.Errorf("expected case-preserved repo name (login as GitHub reports it):\n%s", out)
+	}
+}
+
+func TestStudentReadmeWithCourseTitle(t *testing.T) {
+	c := testClassroom()
+	c.CourseTitle = "Systems Programming"
+	full := courseFullName(c)
+	if full != "CS281: Systems Programming" {
+		t.Fatalf("courseFullName = %q", full)
+	}
+	got := studentReadme(courseLabel(c), full, "Jane Smith", "jsmith42", "https://example.com/info")
+	for _, want := range []string{
+		"# CS281 Student Repository\n",
+		"**Course:** CS281: Systems Programming  \n**Student:** Jane Smith",
+		"repository for CS281: Systems Programming.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("README missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestStudentReadmeWithoutTitleIsUnchanged(t *testing.T) {
+	got := studentReadme("CS281", "CS281", "Jane Smith", "jsmith42", "https://example.com/info")
+	want := "# CS281 Student Repository\n\n**Student:** Jane Smith  \n**GitHub:** jsmith42\n\nThis is your private repository for CS281. Use this same repository for the entire course, with a separate directory for each assignment.\n\nFor course repository instructions, Git/GitHub workflow, and submission guidance, see:\n\nhttps://example.com/info\n"
+	if got != want {
+		t.Errorf("README changed for classrooms without a course_title:\n%s", got)
 	}
 }

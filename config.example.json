@@ -13,6 +13,7 @@
       "course_info_repo": "YOUR_COURSE_INFO_REPO",
       "course_info_url": "https://github.com/YOUR_GITHUB_ORGANIZATION/YOUR_COURSE_INFO_REPO",
       "course_name": "CS101",
+      "course_title": "",
       "offering": "",
       "repo_prefix": "",
       "repo_name_case": "lower",

@@ -364,7 +364,7 @@ func TestOldConfigGainsArchiveSectionOnSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(p)
-	for _, want := range []string{`"archive": {`, `"organization": ""`, `"retention_years": 3`, `"offering": ""`} {
+	for _, want := range []string{`"archive": {`, `"organization": ""`, `"retention_years": 3`, `"offering": ""`, `"course_title": ""`} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("saved config missing %s:\n%s", want, data)
 		}

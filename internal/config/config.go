@@ -40,6 +40,12 @@ type Classroom struct {
 	// upper-cased alias. Always written (even when empty) so the setting
 	// is visible in config.json.
 	CourseName string `json:"course_name"`
+	// CourseTitle is the course's full title, e.g. "Systems Programming".
+	// Optional. When set, student READMEs name the course as
+	// "<course_name>: <course_title>"; everything else (repository
+	// descriptions, messages, archive properties) keeps the short
+	// course_name. Always written (even when empty) so it is visible.
+	CourseTitle string `json:"course_title"`
 	// Offering labels the current run of the course, e.g. "wi26",
 	// "fa27" or "2027-spring", independent of quarters or semesters.
 	// mgc archive migrate appends it to repository names when it moves
@@ -267,6 +273,7 @@ func NewClassroom(alias string) Classroom {
 		CourseInfoRepo:    "YOUR_COURSE_INFO_REPO",
 		CourseInfoURL:     "https://github.com/YOUR_GITHUB_ORGANIZATION/YOUR_COURSE_INFO_REPO",
 		CourseName:        strings.ToUpper(alias),
+		CourseTitle:       "",
 		Offering:          "",
 		RepoPrefix:        "",
 		RepoNameCase:      RepoNameCaseLower,

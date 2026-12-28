@@ -444,8 +444,25 @@ func courseLabel(c config.Classroom) string {
 	return c.Organization
 }
 
-func studentReadme(course, name, github, url string) string {
-	return fmt.Sprintf("# %s Student Repository\n\n**Student:** %s  \n**GitHub:** %s\n\nThis is your private repository for %s. Use this same repository for the entire course, with a separate directory for each assignment.\n\nFor course repository instructions, Git/GitHub workflow, and submission guidance, see:\n\n%s\n", course, name, github, course, url)
+// courseFullName is "<course_name>: <course_title>" when a title is
+// configured, otherwise the short label.
+func courseFullName(c config.Classroom) string {
+	label := courseLabel(c)
+	if t := strings.TrimSpace(c.CourseTitle); t != "" {
+		return label + ": " + t
+	}
+	return label
+}
+
+// studentReadme is the README written into each new student repository.
+// course is the short label; full is courseFullName (the same when no
+// course_title is set, which leaves the README exactly as before).
+func studentReadme(course, full, name, github, url string) string {
+	courseLine := ""
+	if full != course {
+		courseLine = fmt.Sprintf("**Course:** %s  \n", full)
+	}
+	return fmt.Sprintf("# %s Student Repository\n\n%s**Student:** %s  \n**GitHub:** %s\n\nThis is your private repository for %s. Use this same repository for the entire course, with a separate directory for each assignment.\n\nFor course repository instructions, Git/GitHub workflow, and submission guidance, see:\n\n%s\n", course, courseLine, name, github, full, url)
 }
 
 // CreateStudentRepo provisions a student repository. If the repository
@@ -568,7 +585,7 @@ func (s *Service) createNew(slug, name, login, repoName string) error {
 // writeReadme writes the course README. sha is the blob being replaced, or
 // "" to create the file.
 func (s *Service) writeReadme(repoName, name, login, sha string) error {
-	enc := base64.StdEncoding.EncodeToString([]byte(studentReadme(courseLabel(s.C), name, login, s.C.CourseInfoURL)))
+	enc := base64.StdEncoding.EncodeToString([]byte(studentReadme(courseLabel(s.C), courseFullName(s.C), name, login, s.C.CourseInfoURL)))
 	args := []string{"api", "--method", "PUT", fmt.Sprintf("repos/%s/%s/contents/README.md", s.C.Organization, repoName), "-f", "message=Initialize course README", "-f", "content=" + enc}
 	if sha != "" {
 		args = append(args, "-f", "sha="+sha)
@@ -937,6 +954,7 @@ func (s *Service) Doctor(active, configFile string) error {
 	} else {
 		s.printf("Grader team:     NOT CREATED (%s)\n", s.C.GraderTeam)
 	}
+	s.printf("Course:          %s\n", courseFullName(s.C))
 	s.printf("Course info URL: %s\n", s.C.CourseInfoURL)
 	s.printf("Repo names:      %s\n", s.repoNamePattern())
 	return nil

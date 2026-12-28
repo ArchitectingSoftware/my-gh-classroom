@@ -117,6 +117,7 @@ this:
       "course_info_repo": "YOUR_COURSE_INFO_REPO",
       "course_info_url": "https://github.com/YOUR_GITHUB_ORGANIZATION/YOUR_COURSE_INFO_REPO",
       "course_name": "CS472",
+      "course_title": "",
       "repo_prefix": "",
       "repo_name_case": "lower",
       "instructors": []
@@ -130,7 +131,8 @@ are most likely to change now:
 
 | Setting          | Suggestion |
 |------------------|------------|
-| `course_name`    | How the course is named in student READMEs, e.g. `CS472`. |
+| `course_name`    | Short course code, e.g. `CS472`, used in student READMEs, messages, and archive records. |
+| `course_title`   | Optional full title, e.g. `Computer Networks`. Student READMEs then say `CS472: Computer Networks`. |
 | `repo_prefix`    | e.g. `cs472` names repositories `cs472-<github-id>`. Recommended: it makes student repos easy to spot and sort. |
 | `instructors`    | Your name(s), e.g. `["Dr. Jane Doe"]`, used to sign messages `mgc` writes for students. |
 

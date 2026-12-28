@@ -47,6 +47,7 @@ func classroomCmd() *cobra.Command {
 			fmt.Printf("          organization: %s\n", cl.Organization)
 			fmt.Printf("          course-info: %s\n", cl.CourseInfoRepo)
 			fmt.Printf("          course name: %s\n", cl.CourseName)
+			fmt.Printf("          course title: (none; optional, e.g. \"Systems Programming\")\n")
 			fmt.Printf("          repo prefix: %q (e.g. \"cs472\" names repos cs472-<github-id>)\n", cl.RepoPrefix)
 			fmt.Printf("          repo name case: %s (\"preserve\" keeps the prefix and GitHub ID case)\n", cl.RepoNameCase)
 			fmt.Printf("          instructors: [] (sign --message output; edit to add names)\n")

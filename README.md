@@ -380,6 +380,7 @@ A configuration can therefore look like:
       "course_info_repo": "course-info",
       "course_info_url": "https://github.com/CS472-Net-WI26/course-info",
       "course_name": "CS472",
+      "course_title": "Computer Networks",
       "offering": "wi26",
       "repo_prefix": "",
       "repo_name_case": "lower",
@@ -393,6 +394,7 @@ A configuration can therefore look like:
       "course_info_repo": "course-info",
       "course_info_url": "https://github.com/CS281-Arch-FA26/course-info",
       "course_name": "CS281",
+      "course_title": "",
       "offering": "fa26",
       "repo_prefix": "cs281",
       "repo_name_case": "lower",
@@ -412,7 +414,8 @@ A configuration can therefore look like:
 | `student_permission` | Direct permission granted to each student.                     |
 | `course_info_repo`   | Shared course-information repository.                          |
 | `course_info_url`    | URL inserted into each student’s initial README.               |
-| `course_name`        | Optional course label for repo descriptions and READMEs. Defaults to the upper-cased alias. |
+| `course_name`        | Short course label, e.g. `CS472`, used in repo descriptions, READMEs, messages, and the archive's `course` property. Defaults to the upper-cased alias. |
+| `course_title`       | Optional full title, e.g. `Computer Networks`. When set, student READMEs name the course as `CS472: Computer Networks`; everything else keeps the short `course_name`. Existing READMEs are not changed. |
 | `offering`           | Label for the current run of the course, e.g. `wi26`, `fa27` or `2027-spring` (lowercase letters, digits and `-`, up to 16 characters). Appended to repository names when `mgc archive migrate` moves them to the archive organization. Optional until you archive. |
 | `repo_prefix`        | Optional prefix for student repository names: `cs281` gives `cs281-jsmith42` (a `-` is added unless the prefix already ends in `-`, `_`, or `.`). Defaults to none. |
 | `repo_name_case`     | `lower` (default) or `preserve`. Controls the case of generated student repository names; see [Repository name case](#repository-name-case). |
@@ -512,6 +515,7 @@ A new classroom is created with obvious placeholder values:
   "course_info_repo": "YOUR_COURSE_INFO_REPO",
   "course_info_url": "https://github.com/YOUR_GITHUB_ORGANIZATION/YOUR_COURSE_INFO_REPO",
   "course_name": "CS281",
+  "course_title": "",
   "offering": "",
   "repo_prefix": "",
   "repo_name_case": "lower",
