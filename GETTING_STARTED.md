@@ -381,14 +381,15 @@ mgc student invites --message
 ```
 
 This lists everyone with a pending invitation, with their accept link,
-and writes a note for each one.
+and writes a note for each one. To look through them on screen instead,
+run `mgc ui` and press `p` (see [the dashboard](#the-dashboard)).
 
 ## 7. During the term
 
 | Task | Command |
 |------|---------|
 | Add a late student | `mgc --apply student create --name "Jane Smith" --github jsmith42` |
-| See everything at a glance | `mgc ui` (read-only; `q` quits) |
+| See every class at a glance | `mgc ui` ([the dashboard](#the-dashboard)) |
 | Look up a student | `mgc student info jsmith42`, or `mgc student find smith` by name, username, or repo |
 | List all student repositories | `mgc student list` |
 | Chase unaccepted invitations | `mgc student invites --message` |
@@ -400,6 +401,27 @@ and writes a note for each one.
 student access, grader access, custom properties, and expired
 invitations. It never touches student work. Like everything else, run it
 without `--apply` first to see what it would do.
+
+### The dashboard
+
+`mgc ui` is the quickest way to check on a class. It is read-only, so you
+can explore it freely. Use the arrow keys to move, `enter` for details,
+and `q` to quit.
+
+| To find | Do this |
+|---------|---------|
+| Students who haven't accepted | On Students, press `p` |
+| Everyone who hasn't accepted, TAs included | Go to the Invites tab |
+| Students who haven't pushed anything | On Students, type `/none` and press `enter` |
+| One student | Type `/` and part of their name or GitHub ID |
+| How your classes compare | Open **All classes** at the top of the list |
+
+To fix something, such as an expired invitation, select the row and press
+`c` to copy the command. Quit with `q`, paste it, and run it. Remove
+`--apply` first if you want to preview it. Press `o` to open the row on
+GitHub.
+
+The [README](README.md#dashboard) lists every tab and key.
 
 ## 8. Troubleshooting
 
@@ -424,6 +446,9 @@ already created under the wrong account, delete it on GitHub first.
 **`student list` or `student find` doesn't show a student**: the
 repository is probably missing its custom properties, e.g. it was
 created before `mgc properties setup` was run. Fix it with `--repair`.
+
+**`c` in `mgc ui` doesn't copy**: your terminal may not allow it. Press
+`enter` to open the details and select the command with the mouse.
 
 **macOS won't run the downloaded binary**: see the `xattr` command in
 [step 1](#download-a-release-recommended).
@@ -454,4 +479,5 @@ created before `mgc properties setup` was run. Fix it with `--repair`.
 - [ ] Survey students for GitHub usernames
 - [ ] Import: dry run, `-n 2`, then everyone (step 6)
 - [ ] Post the announcement
-- [ ] After a week: `mgc student invites --message`
+- [ ] After a week: check who is pending in `mgc ui`, then
+      `mgc student invites --message` for notes to send

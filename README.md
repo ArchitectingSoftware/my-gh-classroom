@@ -24,6 +24,28 @@ GitHub API access. It does not store GitHub credentials.
 step-by-step guide to setting up a course. This README is the full
 reference.
 
+## The dashboard at a glance
+
+`mgc ui` shows every class in one read-only terminal screen: who has
+accepted, who is still pending, who has pushed work, and what is archived.
+
+``` text
+Classes               │ CS283: Systems Programming · SP-Class · wi27
+                      │  Students 4   Staff 3   Invites 2   Archive
+  All classes         │
+▸ cs283  CS283 · wi27 │ STUDENT      GITHUB ID  INVITATION        LAST PUSH
+  cs472  CS472 · wi27 │ Alice Adams  alice      accepted          2d ago
+                      │ Bob Brown    bob        EXPIRED           none yet
+                      │ Carol Chen   carol      pending, 4d left  none yet
+                      │ Dan Diaz     dan        accepted          5h ago
+                      │ 2 of 4 · updated 13:15
+Send a new invitation: press enter for the command
+↑↓ move  / filter  p pending  enter details  c copy  o open  r refresh  q quit
+```
+
+It never changes anything. When something needs fixing, it gives you the
+exact command to run. See [Dashboard](#dashboard) for the tabs and keys.
+
 ## Features
 
 - Manage multiple classrooms from one installation.
@@ -43,7 +65,9 @@ reference.
   properties.
 - Find students by name, GitHub ID, or repository name.
 - Inspect student repository permissions and pending invitations.
-- Browse every classroom in a read-only terminal dashboard (`mgc ui`).
+- Browse every classroom in a read-only terminal dashboard (`mgc ui`):
+  filter, show only pending people, see each student's last push, copy
+  the command that fixes a problem, and open any row on GitHub.
 - Report pending invitations with the URL each student can use to
   accept, for the whole class or one student (`student invites`).
 - Generate short, ready-to-paste messages (`--message`) for students
@@ -678,7 +702,7 @@ command to run yourself. Switching classes does not change
 **Last push** is the last time anyone pushed to the repository, on any
 branch. It says "none yet" when nothing has been pushed since mgc set the
 repository up, so filtering with `/none` lists students who have not
-started.
+started. It counts anyone's push, including an instructor's or a TA's.
 
 `c` and `o` use your system's clipboard and browser. They also work from
 an OrbStack Linux machine, through its `mac` command. Where there is no
