@@ -92,6 +92,17 @@ func (s *Service) teamInviteMessage(i Invite) Message {
 	}
 }
 
+// instructorInviteMessage asks a co-instructor to accept their
+// organization owner invitation.
+func (s *Service) instructorInviteMessage(i Invite) Message {
+	return Message{
+		To:      recipient("", i.Login),
+		Subject: courseLabel(s.C) + ": accept your GitHub organization invitation",
+		Body: fmt.Sprintf("Hi,\n\nYou've been added as an instructor for %s on GitHub, as an owner of\nthe %s organization. Accept the invitation here\n(sign in to GitHub as %s first):\n\n%s\n%s\n%s\n",
+			courseFullName(s.C), s.C.Organization, i.Login, i.URL, expiryLine(i), s.signature()),
+	}
+}
+
 // Reasons a roster row failed that the student can fix themselves.
 const (
 	problemBlank    = "blank"

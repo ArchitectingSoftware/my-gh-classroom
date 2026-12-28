@@ -33,6 +33,8 @@ reference.
   specified.
 - Create, list, delete, select, and verify classroom configurations.
 - Manage instructor/TA grader teams.
+- Add co-instructors as organization owners (`instructor add`), and keep
+  the names that sign messages in step with `--name`.
 - Create individual private student repositories.
 - Grant student and grader-team repository access.
 - Initialize student repositories with a README linking to the
@@ -770,6 +772,40 @@ classroom can be targeted with:
 ``` bash
 ./mgc -c cs281 team list graders
 ```
+
+## Instructors
+
+A co-instructor is an **owner** of the course organization: they see and
+administer every repository and can run `mgc` against the organization
+themselves. `mgc instructor add` invites them as an owner and, once they
+accept, adds them to the grader team so they appear alongside the TAs.
+
+``` bash
+./mgc -c cs283 instructor add drewparkinson --name "Prof. Drew Parkinson"            # preview
+./mgc -c cs283 --apply instructor add drewparkinson --name "Prof. Drew Parkinson"
+```
+
+GitHub emails them an invitation, accepted at
+`https://github.com/orgs/<org>/invitation` while signed in. **Run the same
+`add` command again after they accept** to put them on the grader team:
+GitHub does not attach a team to a pending owner invitation. Re-running
+is always safe. Existing owners are skipped, an existing member is
+promoted, and an expired or member-only invitation is replaced.
+
+`--name` also adds the display name to the classroom's `instructors` list
+in `config.json` (skipped if it is already there), which signs the notes
+`--message` writes. Without `--name`, the config is not touched.
+
+``` bash
+./mgc -c cs283 instructor list                  # owners, pending owner invitations, configured names
+./mgc -c cs283 instructor list --message        # plus a ready-to-paste note for each pending invitation
+./mgc -c cs283 --apply instructor remove drewparkinson --name "Prof. Drew Parkinson"
+```
+
+`instructor remove` makes an owner a regular member again (or cancels a
+pending invitation) and leaves their team memberships alone; use
+`team remove` to take them off the grader team as well. It will not
+demote you or the organization's last owner.
 
 ## Repository Custom Properties
 

@@ -126,7 +126,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&configPath, "config", "", "Path to config.json (default: $MGC_CONFIG, ./config.json, ~/.mgc/config.json, or the OS config dir)")
 	rootCmd.PersistentFlags().BoolVarP(&apply, "apply", "a", false, "Actually perform a mutating operation; otherwise mutating commands are dry-run")
 	rootCmd.PersistentFlags().StringVarP(&classroomAlias, "classroom", "c", "", "Classroom alias to use; defaults to configured default classroom")
-	rootCmd.AddCommand(initCmd(), doctorCmd(), teamCmd(), studentCmd(), propertiesCmd(), classroomCmd(), archiveCmd(), versionCmd())
+	rootCmd.AddCommand(initCmd(), doctorCmd(), teamCmd(), instructorCmd(), studentCmd(), propertiesCmd(), classroomCmd(), archiveCmd(), versionCmd())
 	v, _, _, _ := buildVersion()
 	rootCmd.Version = v
 	rootCmd.SetVersionTemplate("mgc {{.Version}}\n")

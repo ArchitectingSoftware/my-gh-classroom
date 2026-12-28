@@ -42,6 +42,7 @@ func run(t *testing.T, cfgFile string, args ...string) error {
 		_ = c.Flags().Set("message", "false")
 	}
 	archiveMigrateRepo, archiveMigrateConfirm = "", ""
+	instructorName = ""
 	migrateResultsFile = filepath.Join(t.TempDir(), "migrate-results.txt")
 	archiveListCourse, archiveListOffering = "", ""
 	archivePurgeYears, archivePurgeConfirm = 0, ""

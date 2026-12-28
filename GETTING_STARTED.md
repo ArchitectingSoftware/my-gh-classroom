@@ -277,6 +277,21 @@ mgc --apply team remove graders ta-github-id # when a TA leaves
 student repository: `push` lets graders commit feedback, `pull` makes
 them read-only.
 
+### Co-instructors
+
+Someone who teaches the course with you should be an **owner** of the
+organization rather than just a grader:
+
+``` bash
+mgc instructor add their-github-id --name "Prof. Jane Doe"            # preview
+mgc --apply instructor add their-github-id --name "Prof. Jane Doe"
+```
+
+They accept the invitation GitHub emails them. Then run the same `--apply`
+command once more to add them to the grader team. `--name` adds them to
+the classroom's `instructors`, so the notes `mgc` writes are signed by
+both of you. `mgc instructor list` shows who has accepted.
+
 ## 6. Create student repositories from a roster
 
 ### Collect GitHub usernames
@@ -423,7 +438,8 @@ created before `mgc properties setup` was run. Fix it with `--repair`.
 - [ ] Set the classroom's `offering` in `~/.mgc/config.json`, e.g. `"sp27"`
 - [ ] Update `course-info` for this offering (step 4)
 - [ ] `mgc classroom verify` and `mgc doctor`
-- [ ] Add this offering's TAs to the grader team (step 5)
+- [ ] Add this offering's TAs to the grader team, and any co-instructors
+      with `mgc --apply instructor add` (step 5)
 - [ ] Survey students for GitHub usernames
 - [ ] Import: dry run, `-n 2`, then everyone (step 6)
 - [ ] Post the announcement
