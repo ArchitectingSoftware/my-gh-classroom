@@ -97,3 +97,62 @@ func TestStaffWithoutGraderTeam(t *testing.T) {
 		t.Errorf("rows = %+v", rows)
 	}
 }
+
+func TestStudentDataReadsEachRepoOnce(t *testing.T) {
+	fixClock(t)
+	s, f, _ := newService(t, false)
+	invite := func(login string) string {
+		return `[{"id":9,"invitee":{"login":"` + login + `"},"created_at":"` + recent + `"}]`
+	}
+	f.repos(`[
+		{"name":"cs281-bob","custom_properties":{"repo_type":"student","github_id":"bob","student_name":"Bob B"}},
+		{"name":"cs281-alice","custom_properties":{"repo_type":"student","github_id":"alice","student_name":"Alice A"}},
+		{"name":"cs281-broken","custom_properties":{"repo_type":"student","github_id":"broken"}},
+		{"name":"cs281-untagged"},
+		{"name":"course-info"},
+		{"name":"starter","custom_properties":{"repo_type":"template"}}
+	]`).
+		on("GET", repoPath("cs281-alice", "invitations"), `[]`).
+		on("GET", repoPath("cs281-bob", "invitations"), invite("bob")).
+		on("GET", repoPath("cs281-untagged", "invitations"), invite("zed")).
+		fail("GET", repoPath("cs281-broken", "invitations"), errWithArgs("gh: Server Error (HTTP 500)"))
+	var reports []StudentData
+	d, err := s.StudentData(func(p StudentData) { reports = append(reports, p) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 5 { // one listing, four candidate repositories
+		t.Errorf("made %d calls, want 5: %+v", len(f.calls), f.calls)
+	}
+	// Every student is listed at once, then the invitations fill in.
+	if len(reports) != 5 {
+		t.Fatalf("got %d progress reports, want 5", len(reports))
+	}
+	for i, p := range reports {
+		unread := 0
+		for _, r := range p.Students {
+			if r.Unread {
+				unread++
+			}
+		}
+		if len(p.Students) != 3 || p.Checked != i || p.Total != 4 || (i == 0 && unread != 3) || (i == 4 && unread != 0) {
+			t.Errorf("report %d = %+v", i, p)
+		}
+	}
+	if d.Checked != 4 || d.Total != 4 {
+		t.Errorf("finished with %d of %d checked", d.Checked, d.Total)
+	}
+	var repos []string
+	for _, r := range d.Students {
+		repos = append(repos, r.Repo)
+	}
+	if !reflect.DeepEqual(repos, []string{"cs281-alice", "cs281-bob", "cs281-broken"}) {
+		t.Errorf("students = %v", repos)
+	}
+	if len(d.Invites) != 2 || d.Invites[0].Login != "bob" || d.Invites[1].Login != "zed" {
+		t.Errorf("invites = %+v", d.Invites)
+	}
+	if len(d.Failed) != 1 || !strings.Contains(d.Students[2].InviteErr, "HTTP 500") {
+		t.Errorf("failed = %v, broken = %+v", d.Failed, d.Students[2])
+	}
+}

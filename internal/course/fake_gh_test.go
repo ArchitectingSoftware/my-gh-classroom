@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ArchitectingSoftware/my-gh-classroom/internal/config"
@@ -30,6 +31,7 @@ type fakeGH struct {
 	routes map[string]reply
 	seqs   map[string][]reply
 	calls  []call
+	mu     sync.Mutex // StudentData calls gh from several goroutines
 }
 
 func newFake(t *testing.T) *fakeGH {
@@ -83,6 +85,8 @@ func parse(args []string, input []byte) call {
 }
 
 func (f *fakeGH) handle(args []string, input []byte) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	c := parse(args, input)
 	f.calls = append(f.calls, c)
 	key := c.Method + " " + c.Path

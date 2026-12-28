@@ -43,6 +43,7 @@ reference.
   properties.
 - Find students by name, GitHub ID, or repository name.
 - Inspect student repository permissions and pending invitations.
+- Browse every classroom in a read-only terminal dashboard (`mgc ui`).
 - Report pending invitations with the URL each student can use to
   accept, for the whole class or one student (`student invites`).
 - Generate short, ready-to-paste messages (`--message`) for students
@@ -58,7 +59,7 @@ reference.
 
 You need:
 
-- Go 1.23 or newer to build the utility
+- Go 1.24.2 or newer to build the utility
 - GitHub CLI (`gh`)
 - a GitHub account
 - one or more GitHub organizations that you administer
@@ -634,6 +635,47 @@ Classroom-scoped commands print the active classroom and GitHub
 organization so it is clear which course is being administered.
 
 This is especially important for mutating operations.
+
+## Dashboard
+
+``` bash
+./mgc ui             # start on the default classroom
+./mgc -c cs283 ui    # start on cs283
+```
+
+`mgc ui` is a full-screen, read-only view of every classroom in your
+config. The left side lists the classes, with `▸` on the one being shown.
+The right side has four tabs:
+
+| Tab | Shows |
+|-----|-------|
+| Students | every student repository and whether the invitation was accepted |
+| Staff | organization owners and grader team members |
+| Invites | everyone, students and staff, who has not accepted yet |
+| Archive | the course's repositories in the archive organization, all offerings |
+
+**All classes**, at the top of the list, compares the classrooms with one
+row of counts each. The counts fill in as they load.
+
+| Key | Action |
+|-----|--------|
+| `←` `→` | move between the class list and the tabs |
+| `↑` `↓` | move within a list |
+| `enter` | open a class, or show the details of a row |
+| `/` | filter the table (`esc` clears it) |
+| `r` | refresh what is on screen |
+| `q` | quit |
+
+The dashboard cannot change anything: it refuses every GitHub request
+that is not a read. When something needs doing, such as re-inviting a
+student whose invitation expired, it shows the exact `mgc --apply ...`
+command to run yourself. Switching classes does not change
+`default_classroom`.
+
+Data loads the first time you look at it and is kept until you press `r`
+or quit. Students are listed right away; whether each one has accepted
+needs a GitHub request per student, so that column fills in as the
+answers arrive, with a running count below the table.
 
 ## Doctor
 
@@ -1346,12 +1388,14 @@ the official GitHub CLI.
 │   ├── properties.go
 │   ├── root.go
 │   ├── student.go
-│   └── team.go
+│   ├── team.go
+│   └── ui.go            mgc ui (dashboard)
 ├── internal/
 │   ├── roster/          CSV roster parsing
 │   ├── config/          config loading, validation, and path resolution
 │   ├── course/          classroom operations (provisioning, search, teams)
-│   └── gh/              thin wrapper around the `gh` CLI
+│   ├── gh/              thin wrapper around the `gh` CLI
+│   └── ui/              read-only terminal dashboard
 ├── main.go
 ├── config.example.json  starter config, identical to `mgc init` output
 ├── GETTING_STARTED.md step-by-step setup guide
@@ -1368,11 +1412,14 @@ authenticated GitHub API access.
 Each package has `_test.go` files alongside it. `internal/course` tests
 run against a fake `gh` (`fake_gh_test.go`) that records every API call,
 so tests can assert exactly which mutations a command performs,
-including that dry runs perform none.
+including that dry runs perform none. `internal/ui` tests feed key presses
+to the dashboard with a fake data source, so they need no terminal.
 
 ## Dependencies
 
 - [Cobra](https://github.com/spf13/cobra) for CLI commands and flags.
+- [Bubble Tea](https://github.com/charmbracelet/bubbletea), Bubbles, and
+  Lip Gloss for the `mgc ui` dashboard.
 - [GitHub CLI](https://cli.github.com/) for authentication and GitHub
   API access.
 

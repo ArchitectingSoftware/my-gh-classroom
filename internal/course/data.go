@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Data functions: what the CLI prints and the TUI displays, without the
@@ -15,6 +16,12 @@ type StudentRow struct {
 	// Invite is the student's pending repository invitation, or nil once
 	// they have accepted (or if none was sent).
 	Invite *Invite
+	// InviteErr says why the invitation state could not be read; Invite is
+	// then nil but means nothing.
+	InviteErr string
+	// Unread means the invitation state has not been read yet. It is set
+	// only in StudentData progress reports.
+	Unread bool
 }
 
 // Accepted reports whether the student has no pending invitation.
@@ -49,7 +56,8 @@ func (s *Service) Students() (rows []StudentRow, failed []string, err error) {
 		row := StudentRow{Repo: str(r["name"]), Name: name, GitHubID: id, URL: url}
 		invs, err := s.repoInvites(r)
 		if err != nil {
-			failed = append(failed, fmt.Sprintf("%s: %s", row.Repo, concise(err)))
+			row.InviteErr = concise(err)
+			failed = append(failed, fmt.Sprintf("%s: %s", row.Repo, row.InviteErr))
 		} else if len(invs) > 0 {
 			inv := invs[0]
 			row.Invite = &inv
@@ -74,14 +82,127 @@ func (s *Service) StudentInvites() (invites []Invite, failed []string, err error
 		}
 		invites = append(invites, invs...)
 	}
+	sortInvites(invites)
+	return invites, failed, nil
+}
+
+func sortInvites(invites []Invite) {
 	sort.Slice(invites, func(i, j int) bool {
 		if a, b := strings.ToLower(invites[i].Name), strings.ToLower(invites[j].Name); a != b {
 			return a < b
 		}
 		return invites[i].Login < invites[j].Login
 	})
-	return invites, failed, nil
 }
+
+// StudentData is what Students and StudentInvites return, read together.
+type StudentData struct {
+	Students []StudentRow
+	Invites  []Invite // on student and untagged repositories
+	Failed   []string // repositories whose invitations could not be read
+	// Checked of Total repositories have had their invitations read. They
+	// differ only in progress reports.
+	Checked, Total int
+}
+
+// inviteWorkers is how many repositories' invitations StudentData reads at
+// once.
+const inviteWorkers = 8
+
+// StudentData reads students and their invitations in one pass. Calling
+// Students and StudentInvites separately would read every repository's
+// invitations twice.
+//
+// If progress is not nil it is called with what is known so far: first
+// with every student listed but Unread, then after each repository's
+// invitations are read. Calls never overlap, and each gets its own copy.
+func (s *Service) StudentData(progress func(StudentData)) (StudentData, error) {
+	repos, err := s.ListRepos()
+	if err != nil {
+		return StudentData{}, err
+	}
+	repos = s.candidateRepos(repos)
+	rows := make([]StudentRow, len(repos))
+	invites := make([][]Invite, len(repos))
+	for i, r := range repos {
+		name, id, url := studentRow(r)
+		rows[i] = StudentRow{Repo: str(r["name"]), Name: name, GitHubID: id, URL: url, Unread: true}
+	}
+
+	snapshot := func() StudentData {
+		d := StudentData{Total: len(repos)}
+		for i, r := range repos {
+			row := rows[i]
+			if !row.Unread {
+				d.Checked++
+			}
+			if row.InviteErr != "" {
+				d.Failed = append(d.Failed, fmt.Sprintf("%s: %s", row.Repo, row.InviteErr))
+			}
+			d.Invites = append(d.Invites, invites[i]...)
+			if isStudentRepo(r) {
+				d.Students = append(d.Students, row)
+			}
+		}
+		sort.Slice(d.Students, func(i, j int) bool { return d.Students[i].Repo < d.Students[j].Repo })
+		sortInvites(d.Invites)
+		return d
+	}
+	if progress != nil {
+		progress(snapshot())
+	}
+
+	var (
+		mu   sync.Mutex // guards rows and invites, and serializes progress
+		wg   sync.WaitGroup
+		next = make(chan int)
+	)
+	for range min(inviteWorkers, len(repos)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				invs, err := s.repoInvites(repos[i])
+				mu.Lock()
+				rows[i].Unread = false
+				if err != nil {
+					rows[i].InviteErr = concise(err)
+				} else if len(invs) > 0 {
+					rows[i].Invite = &invs[0]
+					invites[i] = invs
+				}
+				if progress != nil {
+					progress(snapshot())
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	for i := range repos {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	return snapshot(), nil
+}
+
+// Status is a short description for display, e.g. "pending, 5d left",
+// "EXPIRED" or "FAILED".
+func (i Invite) Status() string { return inviteStatus(i) }
+
+// Usable reports whether the invitation can still be accepted.
+func (i Invite) Usable() bool { return i.usable() }
+
+// CourseLabel is the short course name, e.g. "CS283", which is also the
+// "course" property on archived repositories.
+func (s *Service) CourseLabel() string { return courseLabel(s.C) }
+
+// CourseFullName is "CS283: Systems Programming" when a course_title is
+// configured, otherwise the short label.
+func (s *Service) CourseFullName() string { return courseFullName(s.C) }
+
+// ErrorText renders an error on one line, without the full gh command.
+func ErrorText(err error) string { return concise(err) }
 
 // StaffRow is one instructor or grader.
 type StaffRow struct {

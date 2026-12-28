@@ -44,6 +44,7 @@ Common tasks:
     mgc student invites --message                who hasn't accepted, with notes to send
 
   During the offering
+    mgc ui                                       browse all classes (read-only dashboard)
     mgc student find QUERY                       look up a student by name or GitHub ID
     mgc team invites                             TAs who haven't accepted
 
@@ -69,7 +70,8 @@ full walkthrough.`,
 		if err != nil {
 			return err
 		}
-		if cmd.Name() == "help" {
+		// ui covers every classroom and prints no banner.
+		if cmd.Name() == "help" || cmd.Name() == "ui" {
 			return nil
 		}
 
@@ -152,7 +154,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&configPath, "config", "", "Path to config.json (default: $MGC_CONFIG, ./config.json, ~/.mgc/config.json, or the OS config dir)")
 	rootCmd.PersistentFlags().BoolVarP(&apply, "apply", "a", false, "Actually perform a mutating operation; otherwise mutating commands are dry-run")
 	rootCmd.PersistentFlags().StringVarP(&classroomAlias, "classroom", "c", "", "Classroom alias to use; defaults to configured default classroom")
-	rootCmd.AddCommand(initCmd(), doctorCmd(), teamCmd(), instructorCmd(), studentCmd(), propertiesCmd(), classroomCmd(), archiveCmd(), versionCmd())
+	rootCmd.AddCommand(initCmd(), doctorCmd(), teamCmd(), instructorCmd(), studentCmd(), propertiesCmd(), classroomCmd(), archiveCmd(), uiCmd(), versionCmd())
 
 	// Group 'mgc --help' by when each command is used. version, help, and
 	// completion are listed under "Additional Commands".
@@ -163,7 +165,7 @@ func init() {
 	)
 	groups := map[string]string{
 		"init": "setup", "doctor": "setup", "classroom": "setup", "properties": "setup",
-		"team": "people", "instructor": "people", "student": "people",
+		"team": "people", "instructor": "people", "student": "people", "ui": "people",
 		"archive": "offering",
 	}
 	for _, c := range rootCmd.Commands() {

@@ -62,7 +62,7 @@ xattr -d com.apple.quarantine /usr/local/bin/mgc
 
 ### Or build from source
 
-You need Go 1.23 or newer.
+You need Go 1.24.2 or newer.
 
 ``` bash
 git clone https://github.com/ArchitectingSoftware/my-gh-classroom.git
@@ -388,6 +388,7 @@ and writes a note for each one.
 | Task | Command |
 |------|---------|
 | Add a late student | `mgc --apply student create --name "Jane Smith" --github jsmith42` |
+| See everything at a glance | `mgc ui` (read-only; `q` quits) |
 | Look up a student | `mgc student info jsmith42`, or `mgc student find smith` by name, username, or repo |
 | List all student repositories | `mgc student list` |
 | Chase unaccepted invitations | `mgc student invites --message` |
