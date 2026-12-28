@@ -25,8 +25,9 @@ func importCmd() *cobra.Command {
 		keepCase     bool
 	)
 	c := &cobra.Command{
-		Use:   "import ROSTER_CSV",
-		Short: "Create student repositories from a CSV roster",
+		Use:               "import ROSTER_CSV",
+		ValidArgsFunction: completeCSV,
+		Short:             "Create student repositories from a CSV roster",
 		Long: `Create a repository for every student in a CSV roster who does not
 already have one.
 

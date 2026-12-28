@@ -868,23 +868,16 @@ func studentRow(r map[string]any) (name, id, url string) {
 
 // StudentList lists repositories tagged repo_type=student.
 func (s *Service) StudentList() error {
-	repos, err := s.ListRepos()
+	students, other, err := s.studentRepos()
 	if err != nil {
 		return err
 	}
-	var students []map[string]any
-	for _, r := range repos {
-		if isStudentRepo(r) {
-			students = append(students, r)
-		}
-	}
-	sort.Slice(students, func(i, j int) bool { return str(students[i]["name"]) < str(students[j]["name"]) })
 	s.printf("Student repositories in %s (%d):\n", s.C.Organization, len(students))
 	for _, r := range students {
 		name, id, url := studentRow(r)
 		s.printf("  %-25s %-25s %s\n", name, id, url)
 	}
-	if other := len(repos) - len(students); other > 0 {
+	if other > 0 {
 		s.printf("\n(%d other repositories without repo_type=student not shown)\n", other)
 	}
 	return nil

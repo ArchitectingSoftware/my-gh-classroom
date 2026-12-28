@@ -166,6 +166,8 @@ Try one repository first with --repo NAME.`,
 	}
 	list.Flags().StringVar(&archiveListCourse, "course", "", "Only repositories from this course (e.g. CS472)")
 	list.Flags().StringVar(&archiveListOffering, "offering", "", "Only repositories from this offering (e.g. wi26)")
+	_ = list.RegisterFlagCompletionFunc("course", completeConfigValues(func(c config.Classroom) string { return c.CourseName }))
+	_ = list.RegisterFlagCompletionFunc("offering", completeConfigValues(func(c config.Classroom) string { return c.Offering }))
 
 	purge := &cobra.Command{
 		Use: "purge",

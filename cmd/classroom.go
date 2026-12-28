@@ -150,6 +150,9 @@ func classroomCmd() *cobra.Command {
 		return nil
 	}}
 
+	for _, c := range []*cobra.Command{remove, defaultCmd, verify} {
+		c.ValidArgsFunction = completeClassrooms
+	}
 	cmd.AddCommand(list, create, remove, defaultCmd, verify, importCmd())
 	return cmd
 }

@@ -2,7 +2,6 @@ package course
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -100,30 +99,18 @@ func (s *Service) candidateRepos(repos []map[string]any) []map[string]any {
 // one student matching a GitHub ID or repository name. It returns a
 // ready-to-paste message for each invitation that can still be accepted.
 func (s *Service) Invites(query string) ([]Message, error) {
-	repos, err := s.ListRepos()
-	if err != nil {
-		return nil, err
-	}
 	if strings.TrimSpace(query) != "" {
+		repos, err := s.ListRepos()
+		if err != nil {
+			return nil, err
+		}
 		return s.studentInvite(repos, strings.TrimSpace(query))
 	}
 
-	var all []Invite
-	var failed []string
-	for _, r := range s.candidateRepos(repos) {
-		invs, err := s.repoInvites(r)
-		if err != nil {
-			failed = append(failed, fmt.Sprintf("%s: %s", str(r["name"]), concise(err)))
-			continue
-		}
-		all = append(all, invs...)
+	all, failed, err := s.StudentInvites()
+	if err != nil {
+		return nil, err
 	}
-	sort.Slice(all, func(i, j int) bool {
-		if a, b := strings.ToLower(all[i].Name), strings.ToLower(all[j].Name); a != b {
-			return a < b
-		}
-		return all[i].Login < all[j].Login
-	})
 
 	expired := 0
 	for _, i := range all {

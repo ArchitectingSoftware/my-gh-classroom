@@ -28,13 +28,39 @@ var errUsageShown = errors.New("usage shown")
 var rootCmd = &cobra.Command{
 	Use:   "mgc",
 	Short: "GitHub administration utility for programming courses",
+	Long: `mgc manages course GitHub organizations: grader teams, instructors,
+student repositories, and archiving finished offerings.
+
+Nothing changes on GitHub without --apply; every other run is a preview.
+Pick a classroom with -c ALIAS (default: the config's default_classroom).
+
+Common tasks:
+
+  Start of an offering
+    mgc doctor                                   check config, GitHub login, organization
+    mgc --apply team add TA_GITHUB_ID            add a TA to the grader team
+    mgc --apply instructor add GITHUB_ID --name "Prof. Name"
+    mgc --apply classroom import roster.csv      create a repository for each student
+    mgc student invites --message                who hasn't accepted, with notes to send
+
+  During the offering
+    mgc student find QUERY                       look up a student by name or GitHub ID
+    mgc team invites                             TAs who haven't accepted
+
+  End of an offering
+    mgc archive migrate                          preview moving repos to the archive org
+    mgc archive list --offering OFFERING         check what was archived
+
+Run 'mgc COMMAND --help' for details, and see GETTING_STARTED.md for the
+full walkthrough.`,
 	// Execute prints errors itself; without these Cobra would print each
 	// error a second time followed by the full usage text.
 	SilenceErrors: true,
 	SilenceUsage:  true,
 	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-		// version and init work anywhere, with or without a config file.
-		if cmd.Name() == "version" || cmd.Name() == "init" {
+		// version, init, and shell completion work anywhere, with or
+		// without a config file.
+		if skipsConfig(cmd) {
 			return nil
 		}
 		var err error
@@ -43,7 +69,7 @@ var rootCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if cmd.Name() == "help" || cmd.Name() == "completion" {
+		if cmd.Name() == "help" {
 			return nil
 		}
 
@@ -127,6 +153,25 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&apply, "apply", "a", false, "Actually perform a mutating operation; otherwise mutating commands are dry-run")
 	rootCmd.PersistentFlags().StringVarP(&classroomAlias, "classroom", "c", "", "Classroom alias to use; defaults to configured default classroom")
 	rootCmd.AddCommand(initCmd(), doctorCmd(), teamCmd(), instructorCmd(), studentCmd(), propertiesCmd(), classroomCmd(), archiveCmd(), versionCmd())
+
+	// Group 'mgc --help' by when each command is used. version, help, and
+	// completion are listed under "Additional Commands".
+	rootCmd.AddGroup(
+		&cobra.Group{ID: "setup", Title: "Setup:"},
+		&cobra.Group{ID: "people", Title: "Staff and students:"},
+		&cobra.Group{ID: "offering", Title: "End of an offering:"},
+	)
+	groups := map[string]string{
+		"init": "setup", "doctor": "setup", "classroom": "setup", "properties": "setup",
+		"team": "people", "instructor": "people", "student": "people",
+		"archive": "offering",
+	}
+	for _, c := range rootCmd.Commands() {
+		if g, ok := groups[c.Name()]; ok {
+			c.GroupID = g
+		}
+	}
+	_ = rootCmd.RegisterFlagCompletionFunc("classroom", completeClassrooms)
 	v, _, _, _ := buildVersion()
 	rootCmd.Version = v
 	rootCmd.SetVersionTemplate("mgc {{.Version}}\n")

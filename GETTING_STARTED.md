@@ -74,6 +74,16 @@ make install        # or install to $(go env GOPATH)/bin
 The rest of this guide writes `mgc`; use `./mgc` if you run it from the
 source directory.
 
+### Optional: Tab completion
+
+Run `mgc` on its own to see the common tasks. To have your shell complete
+commands and classroom names when you press Tab (zsh shown; see the
+README for bash and fish):
+
+``` bash
+echo 'source <(mgc completion zsh)' >> ~/.zshrc
+```
+
 ## 2. Set up the GitHub CLI and your config
 
 ### The GitHub CLI

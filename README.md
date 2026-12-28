@@ -194,6 +194,29 @@ Create your config in `~/.mgc` and fill in the placeholders (see
 mgc --apply init cs472 --home
 ```
 
+Run `mgc` with no arguments for a short list of common tasks; commands
+are grouped by when you use them (setup, staff and students, end of an
+offering).
+
+### Shell completion
+
+`mgc` can complete commands, flags, and classroom names when you press
+Tab. Classroom aliases (`-c`, `classroom verify|default|delete`), the
+offerings and courses in `archive list`, and `.csv` files for
+`classroom import` are suggested from your config, without contacting
+GitHub. Add one line to your shell's startup file (`mgc` must be on your
+`PATH`):
+
+``` bash
+echo 'source <(mgc completion zsh)' >> ~/.zshrc     # zsh (macOS default)
+echo 'source <(mgc completion bash)' >> ~/.bashrc   # bash
+mgc completion fish > ~/.config/fish/completions/mgc.fish   # fish
+```
+
+Then open a new terminal. In zsh, completion must be enabled
+(`autoload -Uz compinit && compinit` in `~/.zshrc`, which most setups
+such as Oh My Zsh already do). `mgc completion --help` covers PowerShell.
+
 ## Build
 
 Download dependencies:
