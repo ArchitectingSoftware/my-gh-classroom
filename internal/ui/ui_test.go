@@ -109,6 +109,8 @@ func start(t *testing.T, src *fakeSource, alias string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	m.copyText = func(string) (bool, error) { return true, nil } // never the real ones
+	m.openURL = func(string) error { return nil }
 	h := &harness{t: t, m: m, src: src}
 	h.send(tea.WindowSizeMsg{Width: 120, Height: 24})
 	h.exec(m.Init())
@@ -136,7 +138,7 @@ func (h *harness) exec(cmd tea.Cmd) {
 		}
 	case tea.QuitMsg:
 		h.quit = true
-	case loadedMsg, progressMsg:
+	case loadedMsg, progressMsg, flashMsg:
 		h.send(msg)
 	case spinner.TickMsg: // would tick forever
 	}
@@ -501,7 +503,7 @@ func TestViewsFitAnyWindow(t *testing.T) {
 		for _, first := range []string{"cs283", ""} {
 			h := start(t, src, first)
 			h.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			h.press("down", "enter", "down", "down", "end", "esc", "end", "right", "enter", "esc", "right", "right", "left", "left", "left", "left", "end", "/", "x", "esc")
+			h.press("down", "enter", "down", "down", "end", "esc", "end", "right", "enter", "esc", "right", "right", "left", "left", "left", "left", "end", "/", "x", "esc", "p", "c", "o", "p")
 		}
 	}
 	h := start(t, src, "cs283")
@@ -583,5 +585,146 @@ func TestGitHubSource(t *testing.T) {
 	}
 	if len(api.calls) == 0 || !strings.Contains(strings.Join(api.calls, "\n"), "orgs/arch/repos") {
 		t.Errorf("calls = %v", api.calls)
+	}
+}
+
+func TestPendingOnly(t *testing.T) {
+	h := start(t, newFake(), "cs283")
+	h.press("down", "p") // bob is selected, and stays selected
+	h.see("Bob O'Neil", "Carol C", "pending only", "1 of 2")
+	h.notSee("Alice A")
+	h.press("right") // stays on for Staff
+	h.see("newprof", "ta2")
+	h.notSee("solo")
+	h.press("left", "left", "end", "enter") // and for the next class
+	h.see("Nobody is pending")
+	h.press("p")
+	h.see("Dan D")
+	h.notSee("pending only")
+	h.press("right", "right", "p")
+	h.see("p works on the Students and Staff tabs")
+
+	// Someone whose invitation could not be read is not hidden.
+	src := newFake()
+	src.students["cs283"] = course.StudentData{Students: []course.StudentRow{{Repo: "r", Name: "Xena", GitHubID: "x", InviteErr: "HTTP 500"}}}
+	h = start(t, src, "cs283")
+	h.press("p")
+	h.see("Xena")
+}
+
+func TestLastPushColumn(t *testing.T) {
+	src := newFake()
+	d := src.students["cs283"]
+	d.Students[0].LastPush = time.Now().Add(-12*day - time.Hour)
+	h := start(t, src, "cs283")
+	h.see("LAST PUSH", "12d ago", "none yet")
+	h.press("/", "n", "o", "n", "e", "enter") // find who has not started
+	h.see("Bob O'Neil")
+	h.notSee("Alice A")
+	if got := ago(time.Now().Add(-5*time.Hour - time.Minute)); got != "5h ago" {
+		t.Errorf("ago = %q", got)
+	}
+}
+
+func TestNarrowStudentsDropTheRepositoryColumn(t *testing.T) {
+	h := start(t, newFake(), "cs283")
+	h.see("REPOSITORY", "cs283-carol")
+	h.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	h.see("pending, 5d left", "none yet")
+	h.notSee("REPOSITORY")
+	h.press("enter")
+	h.see("cs283-alice")
+}
+
+func TestCopyAndOpen(t *testing.T) {
+	src := newFake()
+	src.staff["cs283"] = append(src.staff["cs283"], course.StaffRow{Login: "z@x.edu", Grader: true, Invite: &course.Invite{Name: "z@x.edu", Email: "z@x.edu", Expired: true}})
+	h := start(t, src, "cs283")
+	var copied, opened string
+	sure, fail := true, error(nil)
+	h.m.copyText = func(s string) (bool, error) { copied = s; return sure, fail }
+	h.m.openURL = func(s string) error { opened = s; return fail }
+
+	h.press("down", "c")
+	if want := `mgc -c cs283 --apply student create --name "Bob O'Neil" --github bob --repo cs283-bob`; copied != want {
+		t.Errorf("copied %q, want %q", copied, want)
+	}
+	h.see("Copied: mgc")
+	h.press("o")
+	if opened != "https://github.com/SP-Class/cs283-bob" {
+		t.Errorf("opened %q", opened)
+	}
+	h.press("up")
+	h.notSee("Opened") // gone at the next key
+
+	copied = ""
+	h.press("enter", "c") // works from the details page too
+	if copied != "mgc -c cs283 student info cs283-alice" {
+		t.Errorf("copied %q from details", copied)
+	}
+	h.see("Copied:", "GitHub ID")
+	h.press("esc", "right", "end", "c", "o")
+	if !strings.HasSuffix(copied, "team add GITHUB_ID") || !strings.HasSuffix(opened, "/orgs/SP-Class/people/pending_invitations") {
+		t.Errorf("email invitation: copied %q, opened %q", copied, opened)
+	}
+	h.press("c")
+	h.see("Replace GITHUB_ID before you run it")
+
+	h.press("home", "up", "up", "up", "up", "up")
+	sure = false
+	h.press("c")
+	h.see("Sent to your terminal's clipboard")
+	fail = errors.New("no browser found")
+	h.press("o")
+	h.see("Could not open a browser. The page is https://github.com/newprof")
+	copied = ""
+	h.press("left", "left", "c")
+	if h.see("No command to copy here"); copied != "" {
+		t.Error("copied from the sidebar")
+	}
+}
+
+func TestDesktopCommands(t *testing.T) {
+	sys := func(goos, commands, env string) system {
+		return system{goos,
+			func(c string) bool { return strings.Contains(" "+commands+" ", " "+c+" ") },
+			func(e string) string {
+				if strings.Contains(env, e) {
+					return "x"
+				}
+				return ""
+			}}
+	}
+	for _, c := range []struct {
+		name         string
+		sys          system
+		copier, open string // first choice
+	}{
+		{"mac", sys("darwin", "pbcopy open", ""), "pbcopy", "open"},
+		{"mac over ssh", sys("darwin", "pbcopy open", "SSH_CONNECTION"), "", "open"},
+		{"orbstack", sys("linux", "mac xclip xdg-open", ""), "mac pbcopy", "mac open"},
+		{"linux desktop", sys("linux", "xclip xdg-open", "DISPLAY"), "xclip -selection clipboard", "xdg-open"},
+		{"linux server", sys("linux", "xclip xdg-open", ""), "", ""},
+		{"windows", sys("windows", "clip rundll32", ""), "clip", "rundll32 url.dll,FileProtocolHandler"},
+	} {
+		first := func(l [][]string) string {
+			if len(l) == 0 {
+				return ""
+			}
+			return strings.Join(l[0], " ")
+		}
+		if got := first(c.sys.copiers()); got != c.copier {
+			t.Errorf("%s: copy with %q, want %q", c.name, got, c.copier)
+		}
+		if got := first(c.sys.openers()); got != c.open {
+			t.Errorf("%s: open with %q, want %q", c.name, got, c.open)
+		}
+	}
+	var b strings.Builder
+	if err := terminalCopy(&b, "mgc"); err != nil || b.String() != "\x1b]52;c;bWdj\x07" {
+		t.Errorf("terminal copy = %q, %v", b.String(), err)
+	}
+	if openURL("file:///etc/passwd") == nil {
+		t.Error("only web pages may be opened")
 	}
 }

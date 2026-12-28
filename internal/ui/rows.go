@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/ArchitectingSoftware/my-gh-classroom/internal/course"
 )
@@ -26,8 +27,9 @@ type field struct{ name, value string }
 
 // action is a command worth running for a row. The dashboard only shows it.
 type action struct {
-	why string
-	cmd command
+	why  string
+	cmd  command
+	fill string // placeholder in cmd the user must replace, or ""
 }
 
 // row is one table line plus what its details page shows.
@@ -38,6 +40,8 @@ type row struct {
 	fields  []field
 	notes   []string
 	actions []action
+	url     string // page the o key opens, or ""
+	pending bool   // still to accept, or could not be checked
 }
 
 func (r row) matches(q string) bool {
@@ -105,13 +109,39 @@ func (b builder) studentInviteActions(i course.Invite, repo, id, name string) (a
 		id = i.Login
 	}
 	if i.Usable() {
-		return []action{{"Write a reminder you can paste into an email or Canvas", b.cmd("student", "invites", repo, "--message")}}, nil
+		return []action{{"Write a reminder you can paste into an email or Canvas", b.cmd("student", "invites", repo, "--message"), ""}}, nil
 	}
+	fill := ""
 	if name == "" {
-		name = "STUDENT NAME"
+		name, fill = "STUDENT NAME", "STUDENT NAME"
 		notes = append(notes, "mgc has no student name for this repository. Replace STUDENT NAME in the command: it is saved on the repository.")
 	}
-	return []action{{"Send a new invitation", b.cmd("--apply", "student", "create", "--name", name, "--github", id, "--repo", repo)}}, notes
+	return []action{{"Send a new invitation", b.cmd("--apply", "student", "create", "--name", name, "--github", id, "--repo", repo), fill}}, notes
+}
+
+// ago is a rough age for a table, e.g. "5h ago" or "12d ago".
+func ago(t time.Time) string {
+	switch d := time.Since(t); {
+	case d < time.Hour:
+		return "just now"
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
+}
+
+func (b builder) repoURL(repo string) string {
+	return "https://github.com/" + b.room.Organization + "/" + repo
+}
+
+// staffURL is a person's profile, or for someone invited by email the
+// organization's list of pending invitations.
+func (b builder) staffURL(s course.StaffRow) string {
+	if s.Invite != nil && s.Invite.Login == "" {
+		return "https://github.com/orgs/" + b.room.Organization + "/people/pending_invitations"
+	}
+	return "https://github.com/" + s.Login
 }
 
 func (b builder) students(d course.StudentData) []row {
@@ -120,9 +150,18 @@ func (b builder) students(d course.StudentData) []row {
 		r := row{
 			id:    s.Repo,
 			title: orDash(s.Name),
+			url:   b.repoURL(s.Repo),
 			fields: []field{
 				{"Student", orDash(s.Name)}, {"GitHub ID", s.GitHubID}, {"Repository", s.Repo}, {"URL", s.URL},
 			},
+			pending: s.Invite != nil || s.InviteErr != "",
+		}
+		push := cell{"none yet", toneDim}
+		if s.LastPush.IsZero() {
+			r.fields = append(r.fields, field{"Last push", "none since the repository was set up"})
+		} else {
+			push = cell{text: ago(s.LastPush)}
+			r.fields = append(r.fields, field{"Last push", s.LastPush.Local().Format(timeLayout) + " (by anyone, to any branch)"})
 		}
 		var status cell
 		switch {
@@ -135,7 +174,7 @@ func (b builder) students(d course.StudentData) []row {
 		case s.Invite == nil:
 			status = cell{"accepted", toneGood}
 			r.fields = append(r.fields, field{"Invitation", "none pending"})
-			r.actions = []action{{"Check the student's access and permissions", b.cmd("student", "info", s.Repo)}}
+			r.actions = []action{{"Check the student's access and permissions", b.cmd("student", "info", s.Repo), ""}}
 		default:
 			status = inviteCell(*s.Invite)
 			r.fields = append(r.fields, inviteFields(*s.Invite)...)
@@ -145,7 +184,7 @@ func (b builder) students(d course.StudentData) []row {
 			}
 			r.actions, r.notes = b.studentInviteActions(*s.Invite, s.Repo, id, s.Name)
 		}
-		r.cells = []cell{text(orDash(s.Name)), text(s.GitHubID), text(s.Repo), status}
+		r.cells = []cell{text(orDash(s.Name)), text(s.GitHubID), text(s.Repo), status, push}
 		out = append(out, r)
 	}
 	return out
@@ -155,16 +194,16 @@ func (b builder) staffInviteActions(s course.StaffRow) (acts []action, notes []s
 	i := *s.Invite
 	switch {
 	case i.Usable() && s.Owner:
-		return []action{{"Write a reminder you can paste into an email", b.cmd("instructor", "list", "--message")}}, nil
+		return []action{{"Write a reminder you can paste into an email", b.cmd("instructor", "list", "--message"), ""}}, nil
 	case i.Usable():
-		return []action{{"Write a reminder you can paste into an email", b.cmd("team", "invites", s.Login, "--message")}}, nil
+		return []action{{"Write a reminder you can paste into an email", b.cmd("team", "invites", s.Login, "--message"), ""}}, nil
 	case i.Login == "":
-		return []action{{"Send a new invitation", b.cmd("--apply", "team", "add", "GITHUB_ID")}},
+		return []action{{"Send a new invitation", b.cmd("--apply", "team", "add", "GITHUB_ID"), "GITHUB_ID"}},
 			[]string{"This person was invited by email. Replace GITHUB_ID in the command with their GitHub username."}
 	case s.Owner:
-		return []action{{"Send a new invitation", b.cmd("--apply", "instructor", "add", i.Login)}}, nil
+		return []action{{"Send a new invitation", b.cmd("--apply", "instructor", "add", i.Login), ""}}, nil
 	default:
-		return []action{{"Send a new invitation", b.cmd("--apply", "team", "add", i.Login)}}, nil
+		return []action{{"Send a new invitation", b.cmd("--apply", "team", "add", i.Login), ""}}, nil
 	}
 }
 
@@ -172,9 +211,11 @@ func (b builder) staff(staff []course.StaffRow) []row {
 	var out []row
 	for _, s := range staff {
 		r := row{
-			id:     strings.ToLower(s.Login),
-			title:  s.Login,
-			fields: []field{{"GitHub ID", s.Login}, {"Role", s.Role()}},
+			id:      strings.ToLower(s.Login),
+			title:   s.Login,
+			fields:  []field{{"GitHub ID", s.Login}, {"Role", s.Role()}},
+			url:     b.staffURL(s),
+			pending: s.Invite != nil,
 		}
 		status := cell{"active", toneGood}
 		if s.Invite != nil {
@@ -183,7 +224,7 @@ func (b builder) staff(staff []course.StaffRow) []row {
 			r.actions, r.notes = b.staffInviteActions(s)
 		} else if s.Owner && !s.Grader {
 			r.notes = []string{"This owner is not on the grader team."}
-			r.actions = []action{{"Add them to the grader team", b.cmd("--apply", "instructor", "add", s.Login)}}
+			r.actions = []action{{"Add them to the grader team", b.cmd("--apply", "instructor", "add", s.Login), ""}}
 		}
 		r.cells = []cell{text(s.Login), text(s.Role()), status}
 		out = append(out, r)
@@ -207,6 +248,7 @@ func (b builder) invites(d course.StudentData, staff []course.StaffRow) []row {
 		r := row{
 			id:     fmt.Sprintf("student/%s/%s", i.Repo, i.ID),
 			title:  i.Name,
+			url:    b.repoURL(i.Repo),
 			fields: append([]field{{"Student", orDash(s.Name)}, {"Invited as", orDash(i.Login)}, {"Repository", i.Repo}}, inviteFields(i)...),
 			cells:  []cell{text(i.Name), text(orDash(i.Login)), text(i.Repo), inviteCell(i)},
 		}
@@ -226,6 +268,7 @@ func (b builder) invites(d course.StudentData, staff []course.StaffRow) []row {
 		r := row{
 			id:     "staff/" + strings.ToLower(s.Login),
 			title:  s.Login,
+			url:    b.staffURL(s),
 			fields: append([]field{{"Invited as", s.Login}, {"Role", s.Role()}}, inviteFields(*s.Invite)...),
 			cells:  []cell{text(s.Invite.Name), text(orDash(s.Invite.Login)), text(s.Role()), inviteCell(*s.Invite)},
 		}
@@ -242,6 +285,7 @@ func (b builder) archived(org string, repos []course.ArchivedRepo) []row {
 		r := row{
 			id:    a.Name,
 			title: a.Name,
+			url:   fmt.Sprintf("https://github.com/%s/%s", org, a.Name),
 			fields: []field{
 				{"Repository", a.Name}, {"Student", orDash(a.StudentName)}, {"GitHub ID", orDash(a.GitHubID)},
 				{"Offering", orDash(a.Offering)}, {"Archived on", orDash(a.ArchivedOn)},

@@ -40,6 +40,9 @@ Keys:
   ↑↓     move within a list
   enter  open a class, or show a row's details and commands
   /      filter the table (esc clears)
+  p      show only people who have not accepted (Students and Staff)
+  c      copy the selected row's command
+  o      open the selected row on GitHub in your browser
   r      refresh what is on screen
   q      quit
 

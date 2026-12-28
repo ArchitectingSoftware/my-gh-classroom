@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Data functions: what the CLI prints and the TUI displays, without the
@@ -22,10 +23,28 @@ type StudentRow struct {
 	// Unread means the invitation state has not been read yet. It is set
 	// only in StudentData progress reports.
 	Unread bool
+	// LastPush is when anyone last pushed to the repository. It is zero
+	// when nobody has since mgc set the repository up, or if unknown.
+	LastPush time.Time
 }
 
 // Accepted reports whether the student has no pending invitation.
 func (r StudentRow) Accepted() bool { return r.Invite == nil }
+
+// setupWindow is how long after creation a push still counts as mgc's own
+// setup (creating the repository and writing its README).
+const setupWindow = 2 * time.Minute
+
+func newStudentRow(r map[string]any) StudentRow {
+	name, id, url := studentRow(r)
+	row := StudentRow{Repo: str(r["name"]), Name: name, GitHubID: id, URL: url}
+	created, err1 := time.Parse(time.RFC3339, str(r["created_at"]))
+	pushed, err2 := time.Parse(time.RFC3339, str(r["pushed_at"]))
+	if err1 == nil && err2 == nil && pushed.Sub(created) > setupWindow {
+		row.LastPush = pushed
+	}
+	return row
+}
 
 // studentRepos returns the organization's student repositories sorted by
 // name, and how many other repositories there are.
@@ -52,8 +71,7 @@ func (s *Service) Students() (rows []StudentRow, failed []string, err error) {
 		return nil, nil, err
 	}
 	for _, r := range repos {
-		name, id, url := studentRow(r)
-		row := StudentRow{Repo: str(r["name"]), Name: name, GitHubID: id, URL: url}
+		row := newStudentRow(r)
 		invs, err := s.repoInvites(r)
 		if err != nil {
 			row.InviteErr = concise(err)
@@ -125,8 +143,8 @@ func (s *Service) StudentData(progress func(StudentData)) (StudentData, error) {
 	rows := make([]StudentRow, len(repos))
 	invites := make([][]Invite, len(repos))
 	for i, r := range repos {
-		name, id, url := studentRow(r)
-		rows[i] = StudentRow{Repo: str(r["name"]), Name: name, GitHubID: id, URL: url, Unread: true}
+		rows[i] = newStudentRow(r)
+		rows[i].Unread = true
 	}
 
 	snapshot := func() StudentData {

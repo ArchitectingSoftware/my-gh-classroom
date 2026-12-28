@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/ArchitectingSoftware/my-gh-classroom/internal/course"
@@ -212,13 +213,20 @@ func (m *model) tabsLine(w int) string {
 }
 
 func (m *model) filterLine(w int) string {
+	var on []string
+	if m.hidesAccepted() {
+		on = append(on, "pending only (p shows everyone)")
+	}
+	if v := m.filter.Value(); v != "" {
+		on = append(on, "/"+clean(v)+" (esc clears)")
+	}
 	switch {
 	case m.filtering:
 		m.filter.Width = max(1, w-3)
 		v := m.filter.View()
 		return v + strings.Repeat(" ", max(0, w-lipgloss.Width(v)))
-	case m.filter.Value() != "":
-		return styleAccent.Render(fit("/"+clean(m.filter.Value())+"  (esc clears)", w))
+	case len(on) > 0:
+		return styleAccent.Render(fit(strings.Join(on, "  "), w))
 	}
 	return fit("", w)
 }
@@ -229,7 +237,7 @@ func (m *model) columns() []string {
 	}
 	switch m.tab {
 	case tabStudents:
-		return []string{"STUDENT", "GITHUB ID", "REPOSITORY", "INVITATION"}
+		return []string{"STUDENT", "GITHUB ID", "REPOSITORY", "INVITATION", "LAST PUSH"}
 	case tabStaff:
 		return []string{"GITHUB ID", "ROLE", "STATUS"}
 	case tabInvites:
@@ -240,6 +248,19 @@ func (m *model) columns() []string {
 }
 
 const columnGap = 2
+
+func without[T any](s []T, i int) []T {
+	return append(append([]T{}, s[:i]...), s[i+1:]...)
+}
+
+// naturalWidth is the width a table needs to show everything.
+func naturalWidth(head []string, rows []row) int {
+	total := columnGap * (len(head) - 1)
+	for _, w := range columnWidths(head, rows, math.MaxInt) {
+		total += w
+	}
+	return total
+}
 
 // columnWidths sizes columns to their content, then shrinks the widest
 // until they fit in w.
@@ -280,6 +301,16 @@ func (m *model) tableView(w, h int) []string {
 		return padLines(lines, w, h)
 	}
 	head := m.columns()
+	if m.active != overview && m.tab == tabStudents && naturalWidth(head, rows) > w {
+		// Better to drop the repository name (it is in the details) than to
+		// cut off how long an invitation has left.
+		const repository = 2
+		head = without(head, repository)
+		rows = append([]row{}, rows...)
+		for i := range rows {
+			rows[i].cells = without(rows[i].cells, repository)
+		}
+	}
 	widths := columnWidths(head, rows, w)
 	gap := strings.Repeat(" ", columnGap)
 
@@ -326,7 +357,7 @@ func (m *model) emptyText() []string {
 	loading := false
 	for _, d := range tabData(m.tab) {
 		e := m.entry(r.Alias, d)
-		loading = loading || e.loading
+		loading = loading || e.loading && !e.loaded
 		if e.err != "" && !e.loading {
 			errs = append(errs, "Could not load: "+e.err, "Press r to try again.")
 		}
@@ -334,7 +365,7 @@ func (m *model) emptyText() []string {
 	switch {
 	case loading:
 		s := m.spin.View() + " Loading from " + r.Organization + "..."
-		if e := m.entry(r.Alias, dataStudents); m.tab == tabInvites && e.progress != "" {
+		if e := m.entry(r.Alias, dataStudents); (m.tab == tabInvites || m.tab == tabStudents) && e.progress != "" {
 			s = m.spin.View() + " Checking invitations, " + e.progress + "..."
 		} else if m.tab == tabArchive {
 			s = m.spin.View() + " Loading from " + m.archiveOrg + "..."
@@ -342,6 +373,8 @@ func (m *model) emptyText() []string {
 		return append(errs, s)
 	case len(errs) > 0:
 		return errs
+	case len(m.allRows()) > 0 && m.filter.Value() == "":
+		return []string{"Nobody is pending. Everyone who was invited has accepted. (p shows everyone)"}
 	case len(m.allRows()) > 0:
 		return []string{fmt.Sprintf("Nothing matches \"%s\".", clean(m.filter.Value()))}
 	}
@@ -418,6 +451,9 @@ func (m *model) statusLine(w int) string {
 
 // hintLine shows the selected row's command when there is room for it.
 func (m *model) hintLine() string {
+	if m.flash != "" {
+		return styleBold.Render(fit(m.flash, m.width))
+	}
 	r, ok := m.selected()
 	if !ok || m.sidebar || len(r.actions) == 0 {
 		return fit("", m.width)
@@ -430,15 +466,23 @@ func (m *model) hintLine() string {
 	return styleAccent.Render(fit(s, m.width))
 }
 
+// keysLine lists the keys. In a narrow window the obvious ones go first.
 func (m *model) keysLine() string {
-	s := "←→ sidebar/tabs  ↑↓ move  / filter  enter details  r refresh  q quit"
+	keys := []string{"←→ tabs", "↑↓ move", "/ filter", "enter details", "c copy", "o open", "r refresh", "q quit"}
 	switch {
 	case m.filtering:
-		s = "type to filter  ↑↓ move  enter keep  esc clear"
+		keys = []string{"type to filter", "↑↓ move", "enter keep", "esc clear"}
 	case m.sidebar:
-		s = "↑↓ move  enter or → open  r refresh  q quit"
+		keys = []string{"↑↓ move", "enter or → open", "r refresh", "q quit"}
 	case m.active == overview:
-		s = "← sidebar  ↑↓ move  / filter  enter open class  r refresh  q quit"
+		keys = []string{"← classes", "↑↓ move", "/ filter", "enter open class", "o open on GitHub", "r refresh", "q quit"}
+	case m.canHideAccepted():
+		keys = append(keys[:3:3], append([]string{"p pending"}, keys[3:]...)...)
+	}
+	s := strings.Join(keys, "  ")
+	for len(keys) > 1 && lipgloss.Width(s) > m.width {
+		keys = keys[1:]
+		s = strings.Join(keys, "  ")
 	}
 	return styleDim.Render(fit(s, m.width))
 }
@@ -496,7 +540,13 @@ func (m *model) detailView(r row) string {
 	h := m.height - 1
 	off := max(0, min(m.detailOff, len(lines)-h))
 	lines = padLines(lines[off:], 0, h)
-	s := "esc back  r refresh  q quit"
+	if m.flash != "" {
+		return strings.Join(append(lines, styleBold.Render(fit(m.flash, m.width))), "\n")
+	}
+	s := "esc back  o open in browser  r refresh  q quit"
+	if len(r.actions) > 0 {
+		s = "c copy command  " + s
+	}
 	if m.detailOverflow() > 0 {
 		s = "↑↓ scroll  " + s
 	}
@@ -550,7 +600,7 @@ func (m *model) overviewRows() []row {
 }
 
 func (m *model) overviewRow(r Classroom) row {
-	o := row{id: r.Alias, title: r.Alias}
+	o := row{id: r.Alias, title: r.Alias, url: "https://github.com/" + r.Organization}
 	// show returns the cells for one dataset: its counts, or its state.
 	show := func(d dataset, n int, counts func(*entry) []cell) []cell {
 		e := m.entry(r.Alias, d)

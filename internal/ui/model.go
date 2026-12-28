@@ -71,6 +71,9 @@ type progressMsg struct {
 	next chan tea.Msg
 }
 
+// flashMsg shows a short result in place of the command line.
+type flashMsg string
+
 func receive(ch chan tea.Msg) tea.Cmd { return func() tea.Msg { return <-ch } }
 
 // Options configure the dashboard.
@@ -106,6 +109,16 @@ type model struct {
 	filter    textinput.Model
 	filtering bool
 
+	// pendingOnly hides everyone who has accepted, on the tabs where that
+	// means something. It stays on across tabs and classes.
+	pendingOnly bool
+
+	flash string // result of the last key, shown until the next one
+
+	// Replaced in tests.
+	copyText func(string) (sure bool, err error)
+	openURL  func(string) error
+
 	spin     spinner.Model
 	spinning bool
 
@@ -121,6 +134,8 @@ func newModel(src Source, opt Options) (*model, error) {
 		cache:      map[key]*entry{},
 		filter:     textinput.New(),
 		spin:       spinner.New(spinner.WithSpinner(spinner.MiniDot)),
+		copyText:   copyText,
+		openURL:    openURL,
 		width:      80,
 		height:     24,
 	}
@@ -324,12 +339,20 @@ func (m *model) rows() []row {
 	q := strings.TrimSpace(m.filter.Value())
 	var out []row
 	for _, r := range m.allRows() {
-		if r.matches(q) {
+		if r.matches(q) && (r.pending || !m.hidesAccepted()) {
 			out = append(out, r)
 		}
 	}
 	return out
 }
+
+// canHideAccepted is whether the current table mixes accepted and pending
+// people.
+func (m *model) canHideAccepted() bool {
+	return m.active != overview && (m.tab == tabStudents || m.tab == tabStaff)
+}
+
+func (m *model) hidesAccepted() bool { return m.pendingOnly && m.canHideAccepted() }
 
 func (m *model) selected() (row, bool) {
 	rows := m.rows()
@@ -356,6 +379,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case loadedMsg:
 		m.finish(msg)
+	case flashMsg:
+		m.flash = string(msg)
 	case progressMsg:
 		m.advance(msg)
 		return m, receive(msg.next)
@@ -375,6 +400,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	k := msg.String()
+	m.flash = ""
 	if k == "ctrl+c" {
 		return tea.Quit
 	}
@@ -386,6 +412,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return tea.Quit
 	case "r":
 		return m.ensure(true)
+	case "c":
+		return m.copyCommand()
+	case "o":
+		return m.openPage()
 	}
 	if m.detail != "" {
 		m.detailKey(k)
@@ -398,6 +428,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.filter.Focus()
 	case "esc":
 		m.clearFilter()
+	case "p":
+		if !m.canHideAccepted() {
+			m.flash = "p works on the Students and Staff tabs"
+			return nil
+		}
+		m.keepSelection(func() { m.pendingOnly = !m.pendingOnly })
 	case "left":
 		m.left()
 		return m.ensure(false)
@@ -421,6 +457,56 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// target is the row c and o act on.
+func (m *model) target() (row, bool) {
+	switch {
+	case m.detail != "":
+		return m.detailRow()
+	case m.sidebar:
+		return row{}, false
+	}
+	return m.selected()
+}
+
+func (m *model) copyCommand() tea.Cmd {
+	r, ok := m.target()
+	if !ok || len(r.actions) == 0 {
+		m.flash = "No command to copy here"
+		return nil
+	}
+	a, copyText := r.actions[0], m.copyText
+	return func() tea.Msg {
+		text := a.cmd.String()
+		sure, err := copyText(text)
+		if err != nil {
+			return flashMsg("Could not copy: " + clean(err.Error()))
+		}
+		s := "Copied: " + text
+		if !sure {
+			s = "Sent to your terminal's clipboard. If it does not paste, press enter and select the command."
+		}
+		if a.fill != "" {
+			s = "Copied. Replace " + a.fill + " before you run it."
+		}
+		return flashMsg(s)
+	}
+}
+
+func (m *model) openPage() tea.Cmd {
+	r, ok := m.target()
+	if !ok || r.url == "" {
+		m.flash = "No page to open here"
+		return nil
+	}
+	openURL := m.openURL
+	return func() tea.Msg {
+		if err := openURL(r.url); err != nil {
+			return flashMsg("Could not open a browser. The page is " + clean(r.url))
+		}
+		return flashMsg("Opened " + clean(r.url))
+	}
 }
 
 // step applies an up/down style key to position i of n.

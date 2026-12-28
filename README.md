@@ -649,7 +649,7 @@ The right side has four tabs:
 
 | Tab | Shows |
 |-----|-------|
-| Students | every student repository and whether the invitation was accepted |
+| Students | every student repository, whether the invitation was accepted, and the last push |
 | Staff | organization owners and grader team members |
 | Invites | everyone, students and staff, who has not accepted yet |
 | Archive | the course's repositories in the archive organization, all offerings |
@@ -663,6 +663,9 @@ row of counts each. The counts fill in as they load.
 | `↑` `↓` | move within a list |
 | `enter` | open a class, or show the details of a row |
 | `/` | filter the table (`esc` clears it) |
+| `p` | on Students and Staff, show only people who have not accepted |
+| `c` | copy the selected row's command |
+| `o` | open the selected row on GitHub in your browser |
 | `r` | refresh what is on screen |
 | `q` | quit |
 
@@ -671,6 +674,16 @@ that is not a read. When something needs doing, such as re-inviting a
 student whose invitation expired, it shows the exact `mgc --apply ...`
 command to run yourself. Switching classes does not change
 `default_classroom`.
+
+**Last push** is the last time anyone pushed to the repository, on any
+branch. It says "none yet" when nothing has been pushed since mgc set the
+repository up, so filtering with `/none` lists students who have not
+started.
+
+`c` and `o` use your system's clipboard and browser. They also work from
+an OrbStack Linux machine, through its `mac` command. Where there is no
+clipboard command, `c` asks the terminal to copy, which not every
+terminal supports. Where there is no browser, `o` shows the address.
 
 Data loads the first time you look at it and is kept until you press `r`
 or quit. Students are listed right away; whether each one has accepted

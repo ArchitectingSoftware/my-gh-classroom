@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStudentsIncludesInviteState(t *testing.T) {
@@ -154,5 +155,29 @@ func TestStudentDataReadsEachRepoOnce(t *testing.T) {
 	}
 	if len(d.Failed) != 1 || !strings.Contains(d.Students[2].InviteErr, "HTTP 500") {
 		t.Errorf("failed = %v, broken = %+v", d.Failed, d.Students[2])
+	}
+}
+
+func TestLastPushIgnoresSetup(t *testing.T) {
+	repo := func(created, pushed string) map[string]any {
+		return map[string]any{"name": "r", "created_at": created, "pushed_at": pushed}
+	}
+	const created = "2027-01-04T10:00:00Z"
+	for _, c := range []struct {
+		repo map[string]any
+		want string
+	}{
+		{repo(created, "2027-01-04T10:00:05Z"), ""}, // mgc's README commit
+		{repo(created, "2027-01-20T09:00:00Z"), "2027-01-20T09:00:00Z"},
+		{map[string]any{"name": "r"}, ""},
+		{map[string]any{"name": "r", "created_at": created, "pushed_at": nil}, ""},
+	} {
+		got := ""
+		if p := newStudentRow(c.repo).LastPush; !p.IsZero() {
+			got = p.Format(time.RFC3339)
+		}
+		if got != c.want {
+			t.Errorf("%v: last push %q, want %q", c.repo, got, c.want)
+		}
 	}
 }
