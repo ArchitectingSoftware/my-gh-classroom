@@ -470,7 +470,9 @@ their work, since they lose access when the course ends.
 `mgc archive list [--course CS472] [--offering wi26]` lists the archive
 organization's repositories; any marked `*` are not archived.
 
-`mgc archive grant`, `revoke`, and `purge` are under development.
+Planned for a later release: `mgc archive grant`/`revoke` (one-off read
+access for a student who asks) and `mgc archive purge` (delete archived
+repositories past `retention_years`).
 
 ## Classroom Management
 

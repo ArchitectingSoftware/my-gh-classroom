@@ -44,9 +44,6 @@ student repositories to the archive organization, renamed
 <repo>-<offering> and archived read-only, so the course organization is
 empty and ready for the next offering. Students lose access.
 
-'archive purge' deletes archived repositories once they are older than
-the configured retention period.
-
 Configure the archive in config.json:
 
   "archive": {"organization": "drexel-systems-archive", "retention_years": 3}
@@ -171,8 +168,10 @@ Try one repository first with --repo NAME.`,
 	list.Flags().StringVar(&archiveListOffering, "offering", "", "Only repositories from this offering (e.g. wi26)")
 
 	purge := &cobra.Command{
-		Use:   "purge",
-		Short: "Delete archived repositories older than the retention period",
+		Use: "purge",
+		// Hidden until it is implemented; it validates its flags and stops.
+		Hidden: true,
+		Short:  "Delete archived repositories older than the retention period",
 		Long: `Delete repositories from the archive organization that were archived
 more than --older-than years ago (default: the configured retention).
 

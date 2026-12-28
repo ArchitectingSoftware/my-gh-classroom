@@ -28,7 +28,7 @@ every command.
 6. [Create student repositories from a roster](#6-create-student-repositories-from-a-roster)
 7. [During the term](#7-during-the-term)
 8. [Troubleshooting](#8-troubleshooting)
-9. [Checklist for each term](#9-checklist-for-each-term)
+9. [Checklist for each offering](#9-checklist-for-each-offering)
 
 ## 1. Get mgc
 
@@ -146,17 +146,20 @@ Teaching more than one course? Add another classroom with
 Each course gets its own GitHub organization, which holds the student
 repositories, the grader team, and course-info.
 
-**One organization per course per term** (e.g. `CS472-Net-WI26`) is the
-simplest model: each term starts clean, and old terms stay intact as a
-record. You can reuse one organization across terms, but then old and
-new student repositories mix.
+**One organization per course, reused every time the course is
+offered.** At the end of an offering, `mgc archive migrate` moves the
+student repositories into a separate archive organization shared by all
+your courses (see [below](#archive-organization-once)), so the course
+organization starts each offering empty. You create a course
+organization once, not every term.
 
 1. **Apply for GitHub Education first** (optional, but worth it).
    Verified teachers get benefits useful for courses with private
    repositories:
    https://docs.github.com/en/education/about-github-education/github-education-for-teachers
 2. **Create the organization** at https://github.com/account/organizations/new.
-   Pick a name that includes the course and term.
+   Pick a name that identifies the course; it is reused for every
+   offering.
 3. **Review member privileges** under the organization's
    *Settings → Member privileges*. We suggest setting **Base
    permissions** to **No permission**, so graders see student
@@ -176,6 +179,31 @@ new student repositories mix.
    `mgc` finds a student's repository without putting their real name in
    the repository name. Skip this and `student list` and `student find`
    won't see anyone.
+
+### Archive organization (once)
+
+Finished offerings go to one archive organization shared by all your
+courses, e.g. `drexel-systems-archive`. Set it up once:
+
+1. **Create the organization** and give it the same GitHub Education
+   upgrade as your course organizations. Set its **Base permissions** to
+   **No permission**: nobody, including students, sees archived
+   repositories unless you add them to one.
+2. **Add it to your config** (shared by all classrooms):
+
+   ``` json
+   "archive": {"organization": "drexel-systems-archive", "retention_years": 3}
+   ```
+
+3. **Create its custom properties and check it:**
+
+   ``` bash
+   mgc --apply archive setup
+   mgc archive verify
+   ```
+
+Each classroom also needs an `offering` label, e.g. `"offering": "wi26"`.
+Archived repositories are renamed with it (`cs472-jsmith42-wi26`).
 
 ## 4. Create the course-info repository
 
@@ -372,15 +400,28 @@ created before `mgc properties setup` was run. Fix it with `--repair`.
 **macOS won't run the downloaded binary**: see the `xattr` command in
 [step 1](#download-a-release-recommended).
 
-## 9. Checklist for each term
+## 9. Checklist for each offering
 
-- [ ] Create the organization, e.g. `CS472-Net-SP27` (step 3)
-- [ ] Add a classroom for it: `mgc --apply classroom create cs472-sp27`,
-      or update the existing entry in `~/.mgc/config.json`
-- [ ] `mgc --apply properties setup`
-- [ ] Create and fill in `course-info` (step 4)
+### When an offering ends
+
+- [ ] Tell students their repositories will be archived and that they
+      should keep their own copy of their work; they lose access
+- [ ] Wait until grades and appeals are settled
+- [ ] `mgc archive migrate` (dry run), then one repository with
+      `mgc --apply archive migrate --repo <name> --confirm <course-org>`
+- [ ] `mgc --apply archive migrate --confirm <course-org>`
+- [ ] `mgc archive list --offering <offering>`: everything there, none
+      marked `*`
+- [ ] Remove TAs who aren't continuing: `mgc --apply team remove <user>`
+
+### When an offering starts
+
+- [ ] New course? Create its organization and classroom, and run
+      `mgc --apply properties setup` (step 3). Otherwise reuse both.
+- [ ] Set the classroom's `offering` in `~/.mgc/config.json`, e.g. `"sp27"`
+- [ ] Update `course-info` for this offering (step 4)
 - [ ] `mgc classroom verify` and `mgc doctor`
-- [ ] Create the grader team and add TAs (step 5)
+- [ ] Add this offering's TAs to the grader team (step 5)
 - [ ] Survey students for GitHub usernames
 - [ ] Import: dry run, `-n 2`, then everyone (step 6)
 - [ ] Post the announcement
